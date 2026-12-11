@@ -32,12 +32,23 @@ enum NetworkAddressHelper {
             let interface = pointer.pointee
             let flags = interface.ifa_flags
             let isUp = (flags & UInt32(IFF_UP)) != 0
+            let isRunning = (flags & UInt32(IFF_RUNNING)) != 0
             let isLoopback = (flags & UInt32(IFF_LOOPBACK)) != 0
 
-            if isUp, !isLoopback,
+            if isUp, isRunning, !isLoopback,
                let addr = interface.ifa_addr,
                addr.pointee.sa_family == UInt8(AF_INET) {
                 let name = String(cString: interface.ifa_name)
+                let isVirtual = name.hasPrefix("utun")
+                    || name.hasPrefix("awdl")
+                    || name.hasPrefix("llw")
+                    || name.hasPrefix("vmnet")
+                    || name.hasPrefix("bridge")
+                guard !isVirtual else {
+                    guard let next = interface.ifa_next else { break }
+                    pointer = next
+                    continue
+                }
                 var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 let result = getnameinfo(
                     addr,

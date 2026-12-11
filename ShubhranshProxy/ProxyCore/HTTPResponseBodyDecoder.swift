@@ -59,6 +59,8 @@ enum HTTPResponseBodyDecoder {
         decompress(data, windowBits: MAX_WBITS)
     }
 
+    private static let maxDecompressedBytes = 2 * 1024 * 1024
+
     private static func decompress(_ data: Data, windowBits: Int32) -> Data? {
         guard !data.isEmpty else { return nil }
 
@@ -79,9 +81,9 @@ enum HTTPResponseBodyDecoder {
             var output = Data()
             let chunkSize = 32_768
             var status: Int32 = Z_OK
+            var chunk = [UInt8](repeating: 0, count: chunkSize)
 
             repeat {
-                var chunk = [UInt8](repeating: 0, count: chunkSize)
                 let produced: Int = chunk.withUnsafeMutableBytes { outputBuffer in
                     guard let outBase = outputBuffer.baseAddress?.assumingMemoryBound(to: Bytef.self) else {
                         return -1
@@ -96,7 +98,14 @@ enum HTTPResponseBodyDecoder {
                 }
                 if produced < 0 { return nil }
                 if produced > 0 {
-                    output.append(chunk, count: produced)
+                    let remainingBudget = maxDecompressedBytes - output.count
+                    if remainingBudget <= 0 {
+                        return output
+                    }
+                    output.append(chunk, count: min(produced, remainingBudget))
+                    if output.count >= maxDecompressedBytes {
+                        return output
+                    }
                 }
             } while status == Z_OK
 

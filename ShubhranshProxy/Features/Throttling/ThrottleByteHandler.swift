@@ -13,10 +13,11 @@ final class ThrottleByteHandler: ChannelOutboundHandler, RemovableChannelHandler
 
     private let bytesPerSecond: Int
     private let latencyMs: Int
-    private var scheduledDelayMs: Int64 = 0
+    private var nextAvailableTime: NIODeadline = .now()
     private struct PendingWrite {
         let id: UUID
         let promise: EventLoopPromise<Void>?
+        let task: Scheduled<Void>
     }
     private var pendingWrites: [PendingWrite] = []
 
@@ -39,17 +40,17 @@ final class ThrottleByteHandler: ChannelOutboundHandler, RemovableChannelHandler
         }
 
         let writeID = UUID()
-        if let promise {
-            pendingWrites.append(PendingWrite(id: writeID, promise: promise))
-        }
+        let transferNs = Int64((Double(byteCount) / Double(bytesPerSecond)) * 1_000_000_000)
+        let now = NIODeadline.now()
+        let baseTime = max(now, nextAvailableTime)
+        let scheduledDeadline = baseTime + .milliseconds(Int64(latencyMs)) + .nanoseconds(transferNs)
+        nextAvailableTime = scheduledDeadline
 
-        let transferMs = Int64((Double(byteCount) / Double(bytesPerSecond)) * 1000)
-        let delayMs = Int64(latencyMs) + scheduledDelayMs + transferMs
-        scheduledDelayMs = delayMs
-
-        context.eventLoop.scheduleTask(in: .milliseconds(delayMs)) {
+        let delayNs = max(0, scheduledDeadline.uptimeNanoseconds - now.uptimeNanoseconds)
+        let task = context.eventLoop.scheduleTask(in: .nanoseconds(Int64(min(delayNs, UInt64(Int64.max))))) {
             self.completePendingWrite(id: writeID, context: context, data: data, promise: promise)
         }
+        pendingWrites.append(PendingWrite(id: writeID, promise: promise, task: task))
     }
 
     private func completePendingWrite(
@@ -81,8 +82,9 @@ final class ThrottleByteHandler: ChannelOutboundHandler, RemovableChannelHandler
     }
 
     private func failPendingPromises() {
-        scheduledDelayMs = 0
+        nextAvailableTime = .now()
         for pending in pendingWrites {
+            pending.task.cancel()
             pending.promise?.fail(ChannelError.ioOnClosedChannel)
         }
         pendingWrites.removeAll()

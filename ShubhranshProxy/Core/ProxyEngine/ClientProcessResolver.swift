@@ -11,10 +11,34 @@ import Foundation
 import NIOCore
 
 enum ClientProcessResolver {
+    private static let lock = NSLock()
+    private static var cache: [String: (name: String?, timestamp: TimeInterval)] = [:]
+    private static let cacheTTL: TimeInterval = 5.0
+
     static func appName(for channel: Channel) -> String? {
+        if let ip = ClientAddressResolver.ipAddress(for: channel),
+           !ClientAddressResolver.isLoopback(ip) {
+            return nil
+        }
         guard let serverPort = channel.localAddress?.port,
               let clientPort = channel.remoteAddress?.port else { return nil }
-        return appName(serverPort: serverPort, clientPort: clientPort)
+        let key = "\(serverPort):\(clientPort)"
+        let now = Date().timeIntervalSince1970
+        lock.lock()
+        if let cached = cache[key], now - cached.timestamp < cacheTTL {
+            lock.unlock()
+            return cached.name
+        }
+        lock.unlock()
+
+        let resolved = appName(serverPort: serverPort, clientPort: clientPort)
+        lock.lock()
+        if cache.count > 256 {
+            cache.removeAll(keepingCapacity: true)
+        }
+        cache[key] = (resolved, now)
+        lock.unlock()
+        return resolved
     }
 
     private static func appName(serverPort: Int, clientPort: Int) -> String? {

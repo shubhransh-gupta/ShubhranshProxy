@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Network
 import NIOCore
 import NIOPosix
 import NIOSSL
@@ -16,6 +17,9 @@ import NIOSSL
 final class MITMHTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler {
     typealias InboundIn = ByteBuffer
     typealias OutboundOut = ByteBuffer
+
+    private static let maxAccumulatorBytes = 16 * 1024 * 1024
+    private static let maxPendingRequests = 64
 
     private var accumulator = Data()
     private var pendingRequests: [ParsedInboundRequest] = []
@@ -45,20 +49,39 @@ final class MITMHTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandl
         self.clientSSLContext = clientSSLContext
         self.clientAppName = clientAppName
         self.clientIPAddress = clientIPAddress
+        let sniHost: String? = (IPv4Address(host) == nil && IPv6Address(host) == nil) ? host : nil
         self.clientBootstrap = ClientBootstrap(group: group)
             .channelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .channelInitializer { channel in
                 channel.eventLoop.makeCompletedFuture {
                     try channel.pipeline.syncOperations.addHandler(
-                        NIOSSLClientHandler(context: clientSSLContext, serverHostname: host)
+                        NIOSSLClientHandler(context: clientSSLContext, serverHostname: sniHost)
                     )
                 }
             }
     }
 
+    func channelInactive(context: ChannelHandlerContext) {
+        accumulator.removeAll(keepingCapacity: false)
+        pendingRequests.removeAll(keepingCapacity: false)
+        context.fireChannelInactive()
+    }
+
+    func errorCaught(context: ChannelHandlerContext, error: Error) {
+        accumulator.removeAll(keepingCapacity: false)
+        pendingRequests.removeAll(keepingCapacity: false)
+        context.close(promise: nil)
+    }
+
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         var buf = unwrapInboundIn(data)
         if let bytes = buf.readBytes(length: buf.readableBytes) {
+            if accumulator.count + bytes.count > Self.maxAccumulatorBytes {
+                accumulator.removeAll(keepingCapacity: false)
+                sendSimpleError(context: context, text: "413 Payload Too Large")
+                context.close(promise: nil)
+                return
+            }
             accumulator.append(contentsOf: bytes)
         }
         do {
@@ -69,6 +92,11 @@ final class MITMHTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandl
                     break
                 }
                 accumulator = working
+                guard pendingRequests.count < Self.maxPendingRequests else {
+                    sendSimpleError(context: context, text: "429 Too Many Pipelined Requests")
+                    context.close(promise: nil)
+                    return
+                }
                 pendingRequests.append(parsed)
             }
             drainQueue(clientContext: context)

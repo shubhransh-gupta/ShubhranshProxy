@@ -68,10 +68,18 @@ enum RawHTTPRequestParse {
                 if value.contains("chunked") { transferEncodingChunked = true }
             }
         }
-        if transferEncodingChunked { throw RawHTTPParseError.unsupportedTransferEncoding }
-
         let bodyStart = headerEnd.upperBound
-        let totalNeeded = bodyStart + (contentLength ?? 0)
+        let bodyOffset = buffer.distance(from: buffer.startIndex, to: bodyStart)
+        let totalNeeded: Int
+        if transferEncodingChunked {
+            let encodedBody = buffer.subdata(in: bodyStart..<buffer.endIndex)
+            guard let chunkedLen = HTTPResponseParser.chunkedEncodedByteCount(encodedBody) else {
+                return nil
+            }
+            totalNeeded = bodyOffset + chunkedLen
+        } else {
+            totalNeeded = bodyOffset + (contentLength ?? 0)
+        }
         guard buffer.count >= totalNeeded else { return nil }
 
         let full = buffer.subdata(in: buffer.startIndex..<totalNeeded)
