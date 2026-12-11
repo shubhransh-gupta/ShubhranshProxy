@@ -231,6 +231,10 @@ enum ProxyFeaturePipeline {
 
     private static func installThrottle(on channel: Channel, settings: ThrottleSnapshot) {
         guard settings.isEnabled else { return }
-        _ = channel.pipeline.addHandler(ThrottleByteHandler(settings: settings))
+        channel.eventLoop.execute {
+            if (try? channel.pipeline.syncOperations.handler(type: ThrottleByteHandler.self)) == nil {
+                try? channel.pipeline.syncOperations.addHandler(ThrottleByteHandler(settings: settings))
+            }
+        }
     }
 }

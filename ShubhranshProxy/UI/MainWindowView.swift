@@ -13,17 +13,24 @@ struct MainWindowView: View {
 
     var body: some View {
         @Bindable var state = appState
-        VStack(spacing: 0) {
-            CaptureControlStrip(showSetup: $showSetup)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.bar)
-            Divider()
-            NavigationSplitView {
-                ProxySidebarView()
-                    .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
-            } detail: {
-                CaptureWorkspaceView()
+        ZStack {
+            AntigravityBackdropView(
+                showWaves: state.wavyBackdropEnabled,
+                showChristmasStars: state.christmasStarsEnabled
+            )
+
+            VStack(spacing: 0) {
+                CaptureControlStrip(showSetup: $showSetup)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial)
+                Divider()
+                NavigationSplitView {
+                    ProxySidebarView()
+                        .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
+                } detail: {
+                    CaptureWorkspaceView()
+                }
             }
         }
         .navigationTitle("ShubhranshProxy")

@@ -16,6 +16,7 @@ final class FeatureAwareRecordingHandler: ChannelInboundHandler {
     private let maxCaptureBytes: Int
     private let closeDownstreamWhenDone: Bool
     private var streamBuffer = HTTPResponseStreamBuffer()
+    private var capturedBodyBytes = 0
     private var didFinish = false
     private var deliveredAnyResponse = false
     private let callbacks: ProxyRuntimeCallbacks
@@ -43,12 +44,15 @@ final class FeatureAwareRecordingHandler: ChannelInboundHandler {
         guard len > 0, let bytes = buffer.readBytes(length: len) else { return }
 
         if !requiresResponseTransform, downstream.isActive {
-            var out = downstream.allocator.buffer(bytes: bytes)
+            let out = downstream.allocator.buffer(bytes: bytes)
             downstream.writeAndFlush(out, promise: nil)
         }
 
-        streamBuffer.append(Data(bytes))
-        flushCompleteResponses(connectionClosed: false)
+        if requiresResponseTransform || capturedBodyBytes < maxCaptureBytes {
+            capturedBodyBytes += bytes.count
+            streamBuffer.append(Data(bytes))
+            flushCompleteResponses(connectionClosed: false)
+        }
     }
 
     func channelInactive(context: ChannelHandlerContext) {
@@ -69,8 +73,13 @@ final class FeatureAwareRecordingHandler: ChannelInboundHandler {
         guard !didFinish else { return }
         didFinish = true
         flushCompleteResponses(connectionClosed: connectionClosed)
-        if !deliveredAnyResponse, connectionClosed, !streamBuffer.isEmpty {
-            deliver(streamBuffer.drainRemaining())
+        if !deliveredAnyResponse {
+            if !streamBuffer.isEmpty {
+                deliver(streamBuffer.drainRemaining())
+            } else {
+                deliveredAnyResponse = true
+                onComplete(Data())
+            }
         }
         if closeDownstreamWhenDone, downstream.isActive {
             downstream.close(promise: nil)

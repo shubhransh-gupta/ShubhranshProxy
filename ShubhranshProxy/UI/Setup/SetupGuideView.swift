@@ -4,6 +4,7 @@
 //  Created by Shubhransh Gupta
 //
 
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 private enum SetupPlatform: String, CaseIterable, Identifiable {
@@ -11,6 +12,7 @@ private enum SetupPlatform: String, CaseIterable, Identifiable {
     case mac = "Mac"
     case ios = "iOS"
     case android = "Android"
+    case simulators = "Simulators"
 
     var id: String { rawValue }
 
@@ -20,6 +22,7 @@ private enum SetupPlatform: String, CaseIterable, Identifiable {
         case .mac: "desktopcomputer"
         case .ios: "iphone"
         case .android: "smartphone"
+        case .simulators: "ipad.and.iphone"
         }
     }
 }
@@ -57,6 +60,8 @@ struct SetupGuideView: View {
                             iosSection
                         case .android:
                             androidSection
+                        case .simulators:
+                            simulatorsSection
                         }
 
                         certificateActionsSection
@@ -357,6 +362,25 @@ struct SetupGuideView: View {
                     }
                 }
 
+                HStack(alignment: .center, spacing: 14) {
+                    if let qr = qrCodeImage(for: "http://shubhransh.proxy/ssl") {
+                        Image(nsImage: qr)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 84, height: 84)
+                            .padding(6)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("One-Tap Mobile Onboarding")
+                            .font(.subheadline.weight(.semibold))
+                        Text("After setting Wi‑Fi Proxy to **\(effectiveLanIP):\(appState.listenPort)**, open **http://shubhransh.proxy/ssl** in Safari/Chrome on your phone (or scan this QR code) to install the Root CA.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 4)
+
                 if platform == .ios {
                     Text("After AirDrop: install the profile, then enable trust under Certificate Trust Settings (step 4 on the iOS tab).")
                         .font(.caption)
@@ -374,7 +398,7 @@ struct SetupGuideView: View {
                 bullet("Physical devices cannot use **127.0.0.1** — always use your Mac’s LAN address (**\(effectiveLanIP)**).")
                 bullet("Allow incoming connections for ShubhranshProxy in **System Settings → Network → Firewall** if devices cannot connect.")
                 bullet("When you finish capturing, turn off the iPhone Wi‑Fi proxy (**Settings → Wi‑Fi → ⓘ → Configure Proxy → Off**). ShubhranshProxy restores the Mac proxy automatically on Stop/Quit.")
-                bullet("Turn off other proxies (Proxyman, Charles) that may use port 9090.")
+                bullet("Turn off other proxies (Proxyman, Charles) that may use port \(appState.listenPort).")
                 bullet("On iOS, both profile install **and** Certificate Trust Settings are required.")
             }
             .font(.caption)
@@ -494,6 +518,49 @@ struct SetupGuideView: View {
         .padding(8)
         .background(.quaternary.opacity(0.45))
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var simulatorsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            setupStepCard(
+                number: 1,
+                title: "iOS Simulator (Xcode)",
+                body: "iOS Simulator shares macOS proxy routing automatically (`127.0.0.1:\(appState.listenPort)`), **but it does not inherit the macOS Keychain Root CA**. Drag the `.cer` file directly onto the Simulator window, or open Safari in the Simulator and visit **http://shubhransh.proxy/ssl**."
+            ) {
+                HStack(spacing: 10) {
+                    Button("Save .cer…") {
+                        Task { await appState.exportRootCertificate(format: .cer) }
+                    }
+                    Button("Show in Finder") {
+                        Task { await appState.revealRootCertificateInFinder() }
+                    }
+                }
+                .font(.caption)
+            }
+            setupStepCard(
+                number: 2,
+                title: "Trust CA in iOS Simulator",
+                body: "Inside Simulator: **Settings → General → About → Certificate Trust Settings** → enable full trust for **ShubhranshProxy Root CA**."
+            )
+            setupStepCard(
+                number: 3,
+                title: "Android Emulator",
+                body: "Android Emulator routes host loopback via **10.0.2.2** instead of 127.0.0.1. Set Emulator Proxy to **10.0.2.2:\(appState.listenPort)** or launch with:"
+            ) {
+                copyableBlock("emulator -avd <AVD_NAME> -http-proxy http://10.0.2.2:\(appState.listenPort)")
+            }
+        }
+    }
+
+    private func qrCodeImage(for string: String) -> NSImage? {
+        let context = CIContext()
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 6, y: 6))
+        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
     }
 
     private func bullet(_ text: String) -> some View {

@@ -42,6 +42,12 @@ struct HTTPResponseStreamBuffer {
             return connectionClosed ? drainAll() : nil
         }
 
+        let statusCode: Int? = {
+            let parts = statusLine.split(separator: " ")
+            guard parts.count >= 2 else { return nil }
+            return Int(parts[1])
+        }()
+
         var contentLength: Int?
         var transferChunked = false
         for line in lines.dropFirst() {
@@ -58,6 +64,10 @@ struct HTTPResponseStreamBuffer {
 
         let bodyStart = sep.upperBound
         let bodyOffset = buffer.distance(from: buffer.startIndex, to: bodyStart)
+
+        if let code = statusCode, (100..<200).contains(code) || code == 204 || code == 304 {
+            return extractMessage(length: bodyOffset)
+        }
 
         if transferChunked {
             let encodedBody = buffer.subdata(in: bodyStart..<buffer.endIndex)
