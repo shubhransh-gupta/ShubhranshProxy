@@ -21,5 +21,17 @@ struct ShubhranshProxyApp: App {
                 }
         }
         .windowToolbarStyle(.unified(showsTitle: true))
+        .commands {
+            CommandGroup(replacing: .textEditing) {
+                Button("Find in Request / Response") {
+                    NotificationCenter.default.post(name: .shubhranshProxyFind, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+        }
     }
+}
+
+extension Notification.Name {
+    static let shubhranshProxyFind = Notification.Name("ShubhranshProxy.FindShortcut")
 }

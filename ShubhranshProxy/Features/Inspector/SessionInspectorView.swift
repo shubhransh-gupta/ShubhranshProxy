@@ -111,15 +111,27 @@ struct SessionInspectorView: View {
         .onDisappear {
             removeKeyMonitor()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .shubhranshProxyFind)) { _ in
+            guard tab == .content else { return }
+            if activeSearchPane == .request {
+                isRequestSearchVisible = true
+                focusedSearch = .request
+            } else {
+                isResponseSearchVisible = true
+                focusedSearch = .response
+            }
+        }
     }
 
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            let isFind = (event.charactersIgnoringModifiers?.lowercased() == "f")
-                && (flags == .control || flags == .command)
-            if isFind, tab == .content {
+            let hasFindModifier = (flags.contains(.command) || flags.contains(.control))
+                && !flags.contains(.option)
+                && !flags.contains(.shift)
+            let isFKey = event.keyCode == 3 || event.charactersIgnoringModifiers?.lowercased() == "f"
+            if hasFindModifier && isFKey && tab == .content {
                 Task { @MainActor in
                     if activeSearchPane == .request {
                         isRequestSearchVisible = true
@@ -322,7 +334,10 @@ struct SessionInspectorView: View {
             }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { activeSearchPane = .request })
+        .onHover { hovering in
+            if hovering { activeSearchPane = .request }
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in activeSearchPane = .request })
     }
 
     private func responsePane(_ s: ProxySession) -> some View {
@@ -395,7 +410,10 @@ struct SessionInspectorView: View {
             }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { activeSearchPane = .response })
+        .onHover { hovering in
+            if hovering { activeSearchPane = .response }
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in activeSearchPane = .response })
     }
 
     @ViewBuilder
