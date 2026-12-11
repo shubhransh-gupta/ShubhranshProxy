@@ -17,6 +17,22 @@
     <div class="bg-orb a"></div>
     <div class="bg-orb b"></div>
     <div class="bg-orb c"></div>
+    <svg class="bg-waves" viewBox="0 0 1440 540" preserveAspectRatio="none">
+      <path class="wave wave-1" d="M0,260 C240,180 480,340 720,250 C960,160 1200,310 1440,220 L1440,540 L0,540 Z" />
+      <path class="wave wave-2" d="M0,330 C320,250 640,410 960,310 C1180,240 1320,330 1440,290 L1440,540 L0,540 Z" />
+    </svg>
+    <div class="bg-stars">
+      <span class="star" style="top:11%;left:14%;animation-delay:0s"></span>
+      <span class="star gold" style="top:18%;left:78%;animation-delay:0.8s"></span>
+      <span class="star" style="top:29%;left:34%;animation-delay:1.5s"></span>
+      <span class="star gold" style="top:15%;left:56%;animation-delay:2.1s"></span>
+      <span class="star" style="top:42%;left:88%;animation-delay:0.4s"></span>
+      <span class="star" style="top:54%;left:9%;animation-delay:1.9s"></span>
+      <span class="star gold" style="top:64%;left:72%;animation-delay:1.1s"></span>
+      <span class="star" style="top:77%;left:24%;animation-delay:2.6s"></span>
+      <span class="star gold" style="top:84%;left:52%;animation-delay:0.6s"></span>
+      <span class="star" style="top:48%;left:61%;animation-delay:2.3s"></span>
+    </div>
   </div>
 
   <div class="page">
@@ -64,7 +80,11 @@
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-lg release-download" data-download-label="Download {version} for macOS" href="https://github.com/shubhransh-gupta/ShubhranshProxy/releases/download/v2.0.1/ShubhranshProxy-2.0.1.dmg">Download for macOS</a>
-          <a class="btn btn-secondary btn-lg" href="#install">Installation guide</a>
+          <a class="btn btn-secondary btn-lg" href="#install">Install via Homebrew</a>
+        </div>
+        <div class="brew-pill" role="region" aria-label="Homebrew install command">
+          <code>brew install --cask shubhransh-gupta/tap/shubhransh-proxy</code>
+          <button type="button" class="brew-copy" onclick="navigator.clipboard.writeText('brew install --cask shubhransh-gupta/tap/shubhransh-proxy');this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',1800)">Copy</button>
         </div>
         <p class="hero-meta">Requires macOS 14+ · Universal build · <strong class="release-version" data-release-template="{version} — all features unlocked">v2.0 — all features unlocked</strong></p>
 
@@ -149,35 +169,35 @@
           <div class="release-grid">
             <article class="release-item card-3d">
               <span class="release-item-icon">01</span>
-              <p><strong>Intelligent traffic sidebar</strong> — Domains, Devices, and Pinned sections with per-domain API endpoints</p>
+              <p><strong>80 MB memory-capped engine</strong> — streaming caps, gzip bomb guard &amp; zero-leak throttler</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">02</span>
-              <p><strong>Browse while capturing</strong> — Chrome, Safari, and other apps keep working; HTTPS tunnels correctly</p>
+              <p><strong>1-tap mobile onboarding</strong> — scan QR or visit <code>http://shubhransh.proxy/ssl</code> on iPhone/Android</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">03</span>
-              <p><strong>macOS Wi‑Fi proxy</strong> — auto-enable on Start and restore on Stop / Quit</p>
+              <p><strong>JWT X-Ray &amp; live expiry</strong> — auto-decodes tokens in headers &amp; bodies with countdown badges</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">04</span>
-              <p><strong>Selective SSL decrypt</strong> — pages load by default; decrypt only the hosts you choose</p>
+              <p><strong>Stream-Safe privacy mode</strong> — 1-click redaction of auth headers, cookies &amp; JSON secrets</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">05</span>
-              <p><strong>Quit confirmation</strong> — stops capture and restores system proxy before the app closes</p>
+              <p><strong>Stub as Instant Mock</strong> — turn any captured response into a live Map Local rule in 1 click</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">06</span>
-              <p><strong>User-pinned domains</strong> — your pins persist until you remove them</p>
+              <p><strong>Swift, fetch() &amp; cURL codegen</strong> — copy any request as ready-to-run client code</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">07</span>
-              <p><strong>In-memory capture</strong> — session data clears when you quit (nothing stored on disk)</p>
+              <p><strong>Antigravity liquid UI</strong> — wavy aurora glass with minimalistic festive stars</p>
             </article>
             <article class="release-item card-3d">
               <span class="release-item-icon">08</span>
-              <p><strong>Pretty JSON</strong> — auto-formatted request and response bodies in the inspector</p>
+              <p><strong>Homebrew Cask support</strong> — install &amp; upgrade with <code>brew install --cask</code></p>
             </article>
           </div>
         </div>
@@ -412,8 +432,8 @@ sessions/export.har</div>
               <p>Use System Settings → Privacy & Security → Open Anyway.</p>
             </div>
           </div>
-          <pre class="terminal">xattr -cr /Applications/ShubhranshProxy.app</pre>
-          <p style="margin:12px 0 0;color:var(--text-soft);font-size:0.82rem;">Run in Terminal if macOS still blocks the downloaded app.</p>
+          <pre class="terminal">brew install --cask shubhransh-gupta/tap/shubhransh-proxy</pre>
+          <p style="margin:12px 0 0;color:var(--text-soft);font-size:0.82rem;">Recommended: Homebrew installs into Applications and clears quarantine flags automatically. Or run <code>xattr -cr /Applications/ShubhranshProxy.app</code> if installing manually from DMG.</p>
         </div>
       </div>
     </section>
