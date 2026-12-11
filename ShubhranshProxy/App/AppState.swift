@@ -69,6 +69,8 @@ final class AppState {
     var mappingToolsPrefill: MappingToolsPrefill?
     var showMappingToolsSheet = false
     var sessionContentFilter: SessionContentFilter = .all
+    var showCertTrustPrompt = false
+    private var didPromptCertTrustThisLaunch = false
     /// Stream-Safe Privacy Mode — redacts Authorization, Cookies, API keys, and JWTs in the UI.
     var streamSafeMode = UserDefaults.standard.object(forKey: "ShubhranshProxy.streamSafeMode") as? Bool ?? false {
         didSet { UserDefaults.standard.set(streamSafeMode, forKey: "ShubhranshProxy.streamSafeMode") }
@@ -361,6 +363,10 @@ final class AppState {
             }
             isRunning = true
             refreshCaptureWarnings()
+            if !didPromptCertTrustThisLaunch, (!tls.rootCertificateInstalled || !tls.rootCertificateTrusted) {
+                didPromptCertTrustThisLaunch = true
+                showCertTrustPrompt = true
+            }
         } catch {
             lastError = error.localizedDescription
             isRunning = false
@@ -540,14 +546,26 @@ final class AppState {
     }
 
     func stopProxy() async {
-        if restoreSystemProxyOnStop {
-            _ = restoreMacOSNetworkProxyIfApplied()
+        let shouldRestore = restoreSystemProxyOnStop
+        if shouldRestore {
+            let host = HTTPProxyConfiguration.systemProxyHost
+            let port = listenPort
+            await Task.detached(priority: .userInitiated) {
+                try? SystemProxyManager.disable(
+                    restore: true,
+                    fallbackHost: host,
+                    fallbackPort: port
+                )
+            }.value
+            systemProxyRestoredThisSession = true
+            systemProxyActive = false
         }
         await proxyEngine.stop()
         isRunning = false
         markCaptureSessionActive(false)
         remoteClients.reset()
         remoteDeviceIPs = []
+        refreshCaptureWarnings()
     }
 
     func registerRemoteClient(_ ip: String, connected: Bool) {

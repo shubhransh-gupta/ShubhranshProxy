@@ -13,48 +13,57 @@ struct MainWindowView: View {
 
     var body: some View {
         @Bindable var state = appState
-        ZStack {
-            AntigravityBackdropView(
-                showWaves: state.wavyBackdropEnabled,
-                showChristmasStars: state.christmasStarsEnabled
-            )
-
-            VStack(spacing: 0) {
-                CaptureControlStrip(showSetup: $showSetup)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial)
-                Divider()
-                NavigationSplitView {
-                    ProxySidebarView()
-                        .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
-                } detail: {
-                    CaptureWorkspaceView()
+        mainContent
+            .navigationTitle("ShubhranshProxy")
+            .toolbar { ProxyToolbar(showSetup: $showSetup) }
+            .sheet(isPresented: $state.showMappingToolsSheet) {
+                NavigationStack {
+                    MappingToolsView(appState: state)
+                }
+                .frame(minWidth: 680, minHeight: 620)
+            }
+            .onChange(of: state.showMappingToolsSheet) { _, isPresented in
+                if !isPresented {
+                    state.syncMappingMailboxes()
                 }
             }
-        }
-        .navigationTitle("ShubhranshProxy")
-        .toolbar { ProxyToolbar(showSetup: $showSetup) }
-        .sheet(isPresented: $state.showMappingToolsSheet) {
-            NavigationStack {
-                MappingToolsView(appState: state)
+            .sheet(isPresented: $showSetup) {
+                SetupGuideView()
+                    .frame(minWidth: 760, minHeight: 720)
             }
-            .frame(minWidth: 680, minHeight: 620)
-        }
-        .onChange(of: state.showMappingToolsSheet) { _, isPresented in
-            if !isPresented {
-                state.syncMappingMailboxes()
+            .sheet(isPresented: $showBreakpointSheet) {
+                BreakpointSheetView(appState: state)
+            }
+            .onChange(of: appState.features.breakpoints.pending.count) { _, count in
+                showBreakpointSheet = count > 0
+            }
+    }
+
+    private var mainContent: some View {
+        @Bindable var state = appState
+        return VStack(spacing: 0) {
+            CaptureControlStrip(showSetup: $showSetup)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.bar)
+            Divider()
+            NavigationSplitView {
+                ProxySidebarView()
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
+            } detail: {
+                CaptureWorkspaceView()
             }
         }
-        .sheet(isPresented: $showSetup) {
-            SetupGuideView()
-                .frame(minWidth: 760, minHeight: 720)
-        }
-        .sheet(isPresented: $showBreakpointSheet) {
-            BreakpointSheetView(appState: state)
-        }
-        .onChange(of: appState.features.breakpoints.pending.count) { _, count in
-            showBreakpointSheet = count > 0
+        .alert("Trust ShubhranshProxy Root Certificate?", isPresented: $state.showCertTrustPrompt) {
+            Button("Install & Trust") {
+                Task {
+                    try? await appState.tls.installRootCertificate()
+                    appState.syncSSLMailboxes()
+                }
+            }
+            Button("Later", role: .cancel) {}
+        } message: {
+            Text("To decrypt HTTPS traffic on this Mac, install and trust the ShubhranshProxy Root CA in your Keychain.")
         }
     }
 }
