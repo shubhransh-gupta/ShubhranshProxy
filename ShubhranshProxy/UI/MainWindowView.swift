@@ -47,13 +47,14 @@ struct MainWindowView: View {
                 .padding(.vertical, 8)
                 .background(.bar)
             Divider()
-            NavigationSplitView {
+            HSplitView {
                 ProxySidebarView()
-                    .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
-            } detail: {
+                    .frame(minWidth: 280, idealWidth: 320, maxWidth: 420)
                 CaptureWorkspaceView()
+                    .frame(minWidth: 680, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         .alert("Trust ShubhranshProxy Root Certificate?", isPresented: $state.showCertTrustPrompt) {
             Button("Install & Trust") {
                 Task {

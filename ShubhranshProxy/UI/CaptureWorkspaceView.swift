@@ -325,31 +325,50 @@ struct CaptureWorkspaceView: View {
     }
 
     private func workspaceTitleBar(activeView: Binding<CaptureView>) -> some View {
-        HStack(spacing: 12) {
-            Picker("View", selection: activeView) {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 ForEach(CaptureView.allCases) { view in
-                    Label(view.rawValue, systemImage: view.systemImage).tag(view)
+                    let isSelected = activeView.wrappedValue == view
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            activeView.wrappedValue = view
+                        }
+                    } label: {
+                        Label(view.rawValue, systemImage: view.systemImage)
+                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 400)
-
-            if appState.isRunning {
-                HStack(spacing: 6) {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                    Text(appState.compactCaptureStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .help(appState.detailedCaptureStatus)
-                }
-            }
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
 
             Spacer()
 
-            Text("\(appState.sessionsForTable.count) requests")
-                .font(.caption.monospacedDigit())
+            if let lanIP = appState.deviceProxyAddresses.first {
+                Label("\(lanIP):\(String(appState.listenPort))", systemImage: "wifi")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary.opacity(0.45), in: Capsule())
+                    .help("Wi-Fi proxy address for iPhone & Android")
+            }
+
+            Label("\(appState.sessionsForTable.count)", systemImage: "arrow.up.arrow.down")
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.quaternary.opacity(0.45), in: Capsule())
+                .help("\(appState.sessionsForTable.count) captured requests")
 
             Button {
                 showProxySettings = true
@@ -357,6 +376,7 @@ struct CaptureWorkspaceView: View {
                 Label("Proxy settings", systemImage: "gearshape")
             }
             .labelStyle(.iconOnly)
+            .help("Proxy settings")
 
             Button(action: toggleInspectorExpanded) {
                 Label(
@@ -368,7 +388,7 @@ struct CaptureWorkspaceView: View {
             .help(isInspectorExpanded ? "Collapse inspector panel" : "Expand inspector panel")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(.bar)
     }
 

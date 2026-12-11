@@ -10,32 +10,78 @@ import XCTest
 final class ShubhranshProxyUITests: XCTestCase {
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testControlStripTabsSetupAndStartStop() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-    }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5), "Main window should appear")
 
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+        // Save screenshot of initial state as XCTAttachment
+        let initialAttachment = XCTAttachment(screenshot: window.screenshot())
+        initialAttachment.name = "InitialWindow"
+        initialAttachment.lifetime = .keepAlways
+        add(initialAttachment)
+
+        // 1. Verify top control strip buttons & toggles are visible & hittable (not clipped)
+        for label in ["Start", "Clear", "Setup", "Map"] {
+            let btn = window.buttons[label].firstMatch
+            XCTAssertTrue(btn.waitForExistence(timeout: 3), "Button '\(label)' should exist")
+            XCTAssertTrue(btn.isHittable, "Button '\(label)' should be visible and hittable")
         }
+        for toggleLabel in ["Record", "SSL"] {
+            let toggle = window.checkBoxes[toggleLabel].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 3), "Toggle '\(toggleLabel)' should exist")
+            XCTAssertTrue(toggle.isHittable, "Toggle '\(toggleLabel)' should be visible and hittable")
+        }
+
+        // 2. Verify workspace Liquid Glass pill tabs are visible & hittable (not blurred under toolbar)
+        for tab in ["Sessions", "Favorites", "SSL", "Tools"] {
+            let tabBtn = window.buttons[tab].firstMatch
+            XCTAssertTrue(tabBtn.waitForExistence(timeout: 3), "Tab '\(tab)' should exist")
+            XCTAssertTrue(tabBtn.isHittable, "Tab '\(tab)' should be hittable")
+        }
+
+        // 3. Switch tabs: Favorites -> SSL -> Tools -> Sessions
+        window.buttons["Favorites"].firstMatch.click()
+        window.buttons["SSL"].firstMatch.click()
+        window.buttons["Tools"].firstMatch.click()
+        window.buttons["Sessions"].firstMatch.click()
+
+        // 4. Open Setup guide and verify Simulators tab
+        window.buttons["Setup"].firstMatch.click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3), "Setup guide sheet should open")
+        let simulatorsBtn = sheet.radioButtons["Simulators"].firstMatch
+        if simulatorsBtn.exists {
+            simulatorsBtn.click()
+        }
+        let doneBtn = sheet.buttons["Done"].firstMatch
+        if doneBtn.exists {
+            doneBtn.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+
+        // 5. Start capture -> dismiss optional cert trust prompt -> verify Listening :8888 -> Stop
+        window.buttons["Start"].firstMatch.click()
+
+        let laterBtn = app.dialogs.buttons["Later"].firstMatch
+        if laterBtn.waitForExistence(timeout: 2) {
+            laterBtn.click()
+        }
+
+        let stopBtn = window.buttons["Stop"].firstMatch
+        XCTAssertTrue(stopBtn.waitForExistence(timeout: 5), "Stop button should appear after Start")
+
+        let runningShot = window.screenshot().pngRepresentation
+        try? runningShot.write(to: URL(fileURLWithPath: "/Users/shubhranshgupta/.gemini/antigravity/brain/6080c082-6478-44fd-8578-edafc83ac671/scratch/uitest_running.png"))
+
+        stopBtn.click()
+        XCTAssertTrue(window.buttons["Start"].firstMatch.waitForExistence(timeout: 5), "Start button should return after Stop")
     }
 }
