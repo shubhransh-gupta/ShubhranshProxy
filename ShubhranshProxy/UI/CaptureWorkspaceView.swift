@@ -59,6 +59,10 @@ struct CaptureWorkspaceView: View {
         }
     }
 
+    private var hasEndpointSelection: Bool {
+        appState.selectedEndpointKey != nil || appState.selectedURLFilter != nil
+    }
+
     private var requestListAndInspector: some View {
         VStack(spacing: 0) {
             captureHealthBanner
@@ -66,25 +70,32 @@ struct CaptureWorkspaceView: View {
             if appState.showFavoritesOnly {
                 favoritesFilterBanner
             }
-            contentFilterBar
-            Divider()
-            sessionFilterBar
-            Divider()
 
-            ZStack {
-                SessionTableView()
-                    .layoutPriority(1)
+            if hasEndpointSelection,
+               let activeId = appState.sessions.selectedSessionId ?? appState.sessionsForTable.first?.id {
+                SessionInspectorView(selectedSessionId: activeId)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                contentFilterBar
+                Divider()
+                sessionFilterBar
+                Divider()
 
-                if appState.sessionsForTable.isEmpty {
-                    favoritesEmptyState
+                ZStack {
+                    SessionTableView()
+                        .layoutPriority(1)
+
+                    if appState.sessionsForTable.isEmpty {
+                        favoritesEmptyState
+                    }
                 }
-            }
 
-            inspectorSplitter
+                inspectorSplitter
 
-            if isInspectorExpanded {
-                SessionInspectorView(selectedSessionId: appState.sessions.selectedSessionId)
-                    .frame(height: inspectorHeight)
+                if isInspectorExpanded {
+                    SessionInspectorView(selectedSessionId: appState.sessions.selectedSessionId)
+                        .frame(height: inspectorHeight)
+                }
             }
         }
     }
@@ -128,20 +139,6 @@ struct CaptureWorkspaceView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Color.orange.opacity(0.15))
-        } else if appState.hiddenSessionCount > 0 {
-            HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .foregroundStyle(.orange)
-                Text("\(appState.hiddenSessionCount) request\(appState.hiddenSessionCount == 1 ? "" : "s") hidden by sidebar or table filters.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear filters") { appState.clearTrafficFilters() }
-                    .font(.caption)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Color.orange.opacity(0.1))
         } else if appState.isRunning,
                   appState.rawVisibleSessionCount == 0,
                   !appState.tls.sslSettings.interceptAllHosts,
