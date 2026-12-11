@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Network
 import NIOCore
 import NIOPosix
 import NIOSSL
@@ -48,12 +49,13 @@ final class MITMHTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandl
         self.clientSSLContext = clientSSLContext
         self.clientAppName = clientAppName
         self.clientIPAddress = clientIPAddress
+        let sniHost: String? = (IPv4Address(host) == nil && IPv6Address(host) == nil) ? host : nil
         self.clientBootstrap = ClientBootstrap(group: group)
             .channelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .channelInitializer { channel in
                 channel.eventLoop.makeCompletedFuture {
                     try channel.pipeline.syncOperations.addHandler(
-                        NIOSSLClientHandler(context: clientSSLContext, serverHostname: host)
+                        NIOSSLClientHandler(context: clientSSLContext, serverHostname: sniHost)
                     )
                 }
             }

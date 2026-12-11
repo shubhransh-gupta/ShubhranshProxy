@@ -1,26 +1,50 @@
 //
-//  SessionInspectorView.swift — Proxyman-style bottom inspector panel
+//  SessionInspectorView.swift — Charles/Proxyman-style bottom inspector panel
 //
 //  Created by Shubhransh Gupta
+//
 
 import AppKit
 import SwiftUI
 
 enum InspectorTab: String, CaseIterable, Identifiable {
+    case content = "Content"
     case summary = "Summary"
-    case request = "Request"
-    case response = "Response"
     case headers = "Headers"
     case jwt = "JWT X-Ray"
+    var id: String { rawValue }
+}
+
+enum RequestContentMode: String, CaseIterable, Identifiable {
+    case json = "JSON"
+    case jsonText = "JSON Text"
+    case queryParams = "Query Params"
+    case headers = "Headers"
+    case cookies = "Cookies"
+    case text = "Text"
+    case hex = "Hex"
+    var id: String { rawValue }
+}
+
+enum ResponseContentMode: String, CaseIterable, Identifiable {
+    case json = "JSON"
+    case jsonText = "JSON Text"
+    case text = "Text"
+    case headers = "Headers"
+    case cookies = "Cookies"
+    case preview = "Preview"
+    case hex = "Hex"
     var id: String { rawValue }
 }
 
 struct SessionInspectorView: View {
     @Environment(AppState.self) private var appState
     let selectedSessionId: UUID?
-    @State private var tab: InspectorTab = .response
-    @State private var requestBodyFormat: BodyDisplayFormat = .text
-    @State private var responseBodyFormat: BodyDisplayFormat = .json
+    @State private var tab: InspectorTab = .content
+    @State private var requestMode: RequestContentMode = .json
+    @State private var responseMode: ResponseContentMode = .json
+    @State private var requestSearch: String = ""
+    @State private var responseSearch: String = ""
 
     private var session: ProxySession? {
         appState.sessions.session(id: selectedSessionId)
@@ -57,10 +81,14 @@ struct SessionInspectorView: View {
 
             Divider()
 
-            ScrollView {
-                tabContent(session)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if tab == .content {
+                contentSplitTab(session)
+            } else {
+                ScrollView {
+                    tabContent(session)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .background(.background)
@@ -70,7 +98,9 @@ struct SessionInspectorView: View {
     }
 
     private func resetInspectorState(for session: ProxySession) {
-        tab = .response
+        tab = .content
+        requestSearch = ""
+        responseSearch = ""
         applySuggestedFormats(session)
     }
 
@@ -93,6 +123,12 @@ struct SessionInspectorView: View {
                     .foregroundStyle(statusColor(status))
             }
 
+            if s.wasDecryptedHTTPS {
+                Label("SSL Decrypted", systemImage: "lock.open.fill")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.green)
+            }
+
             Spacer()
 
             if let ms = s.durationMs {
@@ -111,42 +147,335 @@ struct SessionInspectorView: View {
         .background(.bar)
     }
 
+    // MARK: - Charles-style Vertical Split Content Mode
+
+    private func contentSplitTab(_ s: ProxySession) -> some View {
+        HSplitView {
+            requestPane(s)
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+            responsePane(s)
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func requestPane(_ s: ProxySession) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Label("Request", systemImage: "arrow.up.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.blue)
+
+                Spacer()
+
+                Picker("Request View", selection: $requestMode) {
+                    ForEach(RequestContentMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.bar.opacity(0.6))
+
+            searchBar(text: $requestSearch, placeholder: "Search request…", matchCount: requestMatchCount(for: s))
+            Divider()
+
+            ScrollView {
+                requestBodyContent(s)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func responsePane(_ s: ProxySession) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Label("Response", systemImage: "arrow.down.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
+
+                Spacer()
+
+                Picker("Response View", selection: $responseMode) {
+                    ForEach(ResponseContentMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.bar.opacity(0.6))
+
+            searchBar(text: $responseSearch, placeholder: "Search response…", matchCount: responseMatchCount(for: s))
+            Divider()
+
+            ScrollView {
+                responseBodyContent(s)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func requestBodyContent(_ s: ProxySession) -> some View {
+        switch requestMode {
+        case .queryParams:
+            let params = BodyFormatting.parseQueryParams(from: s.url)
+            keyValueTable(params, emptyMessage: "No query parameters in URL.", query: requestSearch)
+        case .headers:
+            let rawHeaders = appState.streamSafeMode ? JWTInspector.redactHeaders(s.requestHeaders) : s.requestHeaders
+            let pairs = BodyFormatting.parseHeaderPairs(from: rawHeaders)
+            keyValueTable(pairs, emptyMessage: "No request headers.", query: requestSearch)
+        case .cookies:
+            let rawHeaders = appState.streamSafeMode ? JWTInspector.redactHeaders(s.requestHeaders) : s.requestHeaders
+            let cookies = BodyFormatting.parseRequestCookies(from: rawHeaders)
+            keyValueTable(cookies, emptyMessage: "No cookies sent in request.", query: requestSearch)
+        case .json, .jsonText, .text, .hex:
+            if s.requestBody.isEmpty {
+                Text("(empty request body)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                let text = formattedRequestString(s)
+                highlightedMonoBlock(text, query: requestSearch)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func responseBodyContent(_ s: ProxySession) -> some View {
+        if let err = s.errorMessage {
+            Text(err)
+                .font(.callout)
+                .foregroundStyle(.red)
+        } else if s.isCONNECT {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(
+                    s.responseStatus == 200
+                        ? "Encrypted HTTPS tunnel (status 200). Whitelist this host for SSL decryption to inspect request and response contents."
+                        : "CONNECT tunnel — enable SSL Proxying for this host to inspect HTTPS."
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+                if !appState.isDecryptEnabled(for: s.host) {
+                    Button {
+                        appState.addDecryptHost(s.host)
+                    } label: {
+                        Label("Decrypt HTTPS for \(s.host)", systemImage: "lock.open.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+        } else {
+            switch responseMode {
+            case .headers:
+                let rawHeaders = s.responseHeaders.map { appState.streamSafeMode ? JWTInspector.redactHeaders($0) : $0 } ?? ""
+                let pairs = BodyFormatting.parseHeaderPairs(from: rawHeaders)
+                keyValueTable(pairs, emptyMessage: "No response headers.", query: responseSearch)
+            case .cookies:
+                let rawHeaders = s.responseHeaders.map { appState.streamSafeMode ? JWTInspector.redactHeaders($0) : $0 } ?? ""
+                let cookies = BodyFormatting.parseResponseCookies(from: rawHeaders)
+                keyValueTable(cookies, emptyMessage: "No Set-Cookie headers in response.", query: responseSearch)
+            case .preview:
+                if let body = s.responseBody, !body.isEmpty, BodyFormatting.looksLikeHTML(body, mime: s.mimeType) {
+                    HTMLPreviewView(html: BodyFormatting.displayText(body), baseURL: baseURL(from: s.url))
+                        .frame(minHeight: 200, maxHeight: 340)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                } else if let body = s.responseBody, !body.isEmpty {
+                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch)
+                } else {
+                    Text("(empty response body)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            case .json, .jsonText, .text, .hex:
+                if let body = s.responseBody, !body.isEmpty {
+                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch)
+                } else if s.responseStatus != nil {
+                    Text("Response received with no body (status \(s.statusLabel)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Waiting for response…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func formattedRequestString(_ s: ProxySession) -> String {
+        let raw: String
+        switch requestMode {
+        case .json:
+            raw = BodyFormatting.jsonModeDisplay(s.requestBody)
+        case .jsonText:
+            raw = BodyFormatting.rawJSONText(s.requestBody)
+        case .text:
+            raw = BodyFormatting.displayText(s.requestBody)
+        case .hex:
+            return BodyFormatting.hexDump(s.requestBody)
+        case .queryParams, .headers, .cookies:
+            raw = ""
+        }
+        return appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw
+    }
+
+    private func formattedResponseString(_ s: ProxySession, body: Data) -> String {
+        let raw: String
+        switch responseMode {
+        case .json:
+            raw = BodyFormatting.jsonModeDisplay(body)
+        case .jsonText:
+            raw = BodyFormatting.rawJSONText(body)
+        case .text, .preview:
+            raw = BodyFormatting.displayText(body)
+        case .hex:
+            return BodyFormatting.hexDump(body)
+        case .headers, .cookies:
+            raw = ""
+        }
+        return appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw
+    }
+
+    private func searchBar(text: Binding<String>, placeholder: String, matchCount: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.plain)
+                .font(.caption)
+            if !text.wrappedValue.isEmpty {
+                Text("\(matchCount) match\(matchCount == 1 ? "" : "es")")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(matchCount > 0 ? .green : .secondary)
+                Button {
+                    text.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+    }
+
+    private func requestMatchCount(for s: ProxySession) -> Int {
+        guard !requestSearch.isEmpty else { return 0 }
+        let target: String
+        switch requestMode {
+        case .queryParams:
+            target = BodyFormatting.parseQueryParams(from: s.url).map { "\($0.name)=\($0.value)" }.joined(separator: "\n")
+        case .headers:
+            target = s.requestHeaders
+        case .cookies:
+            target = BodyFormatting.parseRequestCookies(from: s.requestHeaders).map { "\($0.name)=\($0.value)" }.joined(separator: "\n")
+        case .json, .jsonText, .text, .hex:
+            target = formattedRequestString(s)
+        }
+        return countMatches(of: requestSearch, in: target)
+    }
+
+    private func responseMatchCount(for s: ProxySession) -> Int {
+        guard !responseSearch.isEmpty else { return 0 }
+        let target: String
+        switch responseMode {
+        case .headers:
+            target = s.responseHeaders ?? ""
+        case .cookies:
+            target = BodyFormatting.parseResponseCookies(from: s.responseHeaders ?? "").map { "\($0.name)=\($0.value)" }.joined(separator: "\n")
+        case .json, .jsonText, .text, .preview, .hex:
+            target = s.responseBody.map { formattedResponseString(s, body: $0) } ?? ""
+        }
+        return countMatches(of: responseSearch, in: target)
+    }
+
+    private func countMatches(of query: String, in text: String) -> Int {
+        guard !query.isEmpty, !text.isEmpty else { return 0 }
+        var count = 0
+        var searchRange = text.startIndex..<text.endIndex
+        while let found = text.range(of: query, options: .caseInsensitive, range: searchRange) {
+            count += 1
+            searchRange = found.upperBound..<text.endIndex
+        }
+        return count
+    }
+
+    @ViewBuilder
+    private func keyValueTable(_ pairs: [(name: String, value: String)], emptyMessage: String, query: String) -> some View {
+        let filtered = query.isEmpty
+            ? pairs
+            : pairs.filter {
+                $0.name.localizedCaseInsensitiveContains(query) || $0.value.localizedCaseInsensitiveContains(query)
+            }
+        if filtered.isEmpty {
+            Text(pairs.isEmpty ? emptyMessage : "No matches for \"\(query)\".")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(Array(filtered.enumerated()), id: \.offset) { _, pair in
+                    GridRow {
+                        Text(pair.name)
+                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                        Text(pair.value)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Divider()
+                }
+            }
+        }
+    }
+
+    private func highlightedMonoBlock(_ text: String, query: String) -> some View {
+        var attributed = AttributedString(text)
+        if !query.isEmpty {
+            var searchStart = attributed.startIndex
+            while searchStart < attributed.endIndex,
+                  let range = attributed[searchStart..<attributed.endIndex].range(of: query, options: .caseInsensitive) {
+                attributed[range].backgroundColor = .yellow.opacity(0.45)
+                attributed[range].foregroundColor = .primary
+                searchStart = range.upperBound
+            }
+        }
+        return Text(attributed)
+            .font(.system(.footnote, design: .monospaced))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Other Tabs
+
     @ViewBuilder
     private func tabContent(_ s: ProxySession) -> some View {
         switch tab {
+        case .content:
+            EmptyView()
         case .summary:
             summaryTab(s)
-        case .request:
-            bodySection(title: "Request", data: s.requestBody, format: $requestBodyFormat, mime: nil, url: s.url)
-        case .response:
-            responseTab(s)
         case .headers:
             headersTab(s)
         case .jwt:
             jwtTab(s)
-        }
-    }
-
-    private func responseTab(_ s: ProxySession) -> some View {
-        Group {
-            if let err = s.errorMessage {
-                Text(err).foregroundStyle(.red)
-            } else if s.isCONNECT {
-                Text(
-                    s.responseStatus == 200
-                        ? "Encrypted HTTPS tunnel (status 200). Right-click the domain → Decrypt HTTPS, or add it under SSL Proxy to see request and response bodies."
-                        : "CONNECT tunnel — enable SSL Proxying for this host to inspect HTTPS."
-                )
-                .foregroundStyle(.secondary)
-            } else if let body = s.responseBody, !body.isEmpty {
-                bodySection(title: "Response", data: body, format: $responseBodyFormat, mime: s.mimeType, url: s.url)
-            } else if s.responseStatus != nil {
-                Text("Response received with no body (status \(s.statusLabel)).")
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Waiting for response…")
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -155,6 +484,8 @@ struct SessionInspectorView: View {
             LabeledContent("URL", value: s.url)
             LabeledContent("Host", value: s.host)
             if let mime = s.mimeType { LabeledContent("MIME", value: mime) }
+            if let app = s.clientAppName { LabeledContent("Client App", value: app) }
+            if let ip = s.clientIPAddress { LabeledContent("Client IP", value: ip) }
             if s.wasDecryptedHTTPS { Label("HTTPS (decrypted)", systemImage: "lock.open.fill").foregroundStyle(.green) }
             if s.wasMappedLocal { Label("Map Local", systemImage: "doc.on.doc").foregroundStyle(.orange) }
             if s.wasMappedRemote { Label("Map Remote", systemImage: "arrow.triangle.swap").foregroundStyle(.blue) }
@@ -229,54 +560,6 @@ struct SessionInspectorView: View {
         }
     }
 
-    @ViewBuilder
-    private func bodySection(
-        title: String,
-        data: Data,
-        format: Binding<BodyDisplayFormat>,
-        mime: String?,
-        url: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.caption.weight(.semibold))
-                Spacer()
-                Picker("Format", selection: format) {
-                    ForEach(BodyDisplayFormat.choices(for: mime)) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
-            }
-            if data.isEmpty {
-                Text("(empty)").foregroundStyle(.secondary)
-            } else {
-                bodyText(data: data, format: format.wrappedValue, mime: mime, url: url)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func bodyText(data: Data, format: BodyDisplayFormat, mime: String?, url: String) -> some View {
-        switch format {
-        case .html:
-            if BodyFormatting.looksLikeHTML(data, mime: mime) {
-                HTMLPreviewView(html: BodyFormatting.displayText(data), baseURL: baseURL(from: url))
-                    .frame(minHeight: 160, maxHeight: 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            } else {
-                monoBlock(BodyFormatting.displayText(data))
-            }
-        case .text:
-            let raw = BodyFormatting.displayText(data)
-            monoBlock(appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw)
-        case .json:
-            let raw = BodyFormatting.jsonModeDisplay(data)
-            monoBlock(appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw)
-        case .hex:
-            monoBlock(BodyFormatting.hexDump(data))
-        }
-    }
-
     private func monoBlock(_ text: String) -> some View {
         Text(text)
             .font(.system(.footnote, design: .monospaced))
@@ -287,22 +570,24 @@ struct SessionInspectorView: View {
     private func applySuggestedFormats(_ s: ProxySession) {
         if let mime = s.mimeType?.lowercased() {
             if mime.contains("json") {
-                responseBodyFormat = .json
+                responseMode = .json
             } else if mime.contains("html") {
-                responseBodyFormat = .html
+                responseMode = .preview
             } else {
-                responseBodyFormat = .text
+                responseMode = .text
             }
         } else if let body = s.responseBody, BodyFormatting.looksLikeJSON(body) {
-            responseBodyFormat = .json
+            responseMode = .json
         } else {
-            responseBodyFormat = .text
+            responseMode = .text
         }
 
         if BodyFormatting.looksLikeJSON(s.requestBody) {
-            requestBodyFormat = .json
+            requestMode = .json
+        } else if !BodyFormatting.parseQueryParams(from: s.url).isEmpty {
+            requestMode = .queryParams
         } else {
-            requestBodyFormat = .text
+            requestMode = .text
         }
     }
 

@@ -5,6 +5,9 @@
 
 import Foundation
 import Network
+import NIOCore
+import NIOPosix
+import NIOSSL
 import Testing
 @testable import ShubhranshProxy
 
@@ -147,5 +150,175 @@ struct FeatureAndMemoryTests {
         #expect(headerText.contains("200 OK"))
         #expect(headerText.contains("application/x-x509-ca-cert"))
         #expect(Data(body) == root.certificateDER)
+    }
+
+    @Test func sslMITMDecryptsWhitelistedHostAndCapturesRequestAndResponse() async throws {
+        let originPort = 19890
+        let proxyPort = 19891
+
+        let root = try CertificateAuthority.generateRootCA()
+        let issuer = SynchronousCertificateIssuer()
+        issuer.installRoot(root)
+        let originLeaf = try issuer.leafMaterial(for: "127.0.0.1")
+        let originSSL = try HTTPSMITMConnector.makeServerSSLContext(material: originLeaf)
+
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        defer { try? group.syncShutdownGracefully() }
+
+        final class MockOriginHandler: ChannelInboundHandler, @unchecked Sendable {
+            typealias InboundIn = ByteBuffer
+            typealias OutboundOut = ByteBuffer
+            private var acc = Data()
+            func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+                var buf = unwrapInboundIn(data)
+                if let bytes = buf.readBytes(length: buf.readableBytes) {
+                    acc.append(contentsOf: bytes)
+                }
+                if acc.range(of: Data("\r\n\r\n".utf8)) != nil {
+                    let body = "{\"decrypted\":true,\"secret\":\"christmas2026\"}"
+                    let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: session=abc123; Path=/\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+                    let out = context.channel.allocator.buffer(string: resp)
+                    context.writeAndFlush(wrapOutboundOut(out)).whenComplete { _ in
+                        context.close(promise: nil)
+                    }
+                }
+            }
+        }
+
+        let originServer = try await ServerBootstrap(group: group)
+            .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+            .childChannelInitializer { ch in
+                ch.eventLoop.makeCompletedFuture {
+                    try ch.pipeline.syncOperations.addHandler(NIOSSLServerHandler(context: originSSL))
+                    try ch.pipeline.syncOperations.addHandler(MockOriginHandler())
+                }
+            }
+            .bind(host: "127.0.0.1", port: originPort)
+            .get()
+        defer { try? originServer.close().wait() }
+
+        actor Box {
+            var items: [HTTPExchangeSnapshot] = []
+            func add(_ s: HTTPExchangeSnapshot) { items.append(s) }
+            func all() -> [HTTPExchangeSnapshot] { items }
+        }
+        let box = Box()
+
+        let service = HTTPProxyService()
+        let callbacks = ProxyRuntimeCallbacks(
+            onHTTPExchange: { snap in Task { await box.add(snap) } },
+            onCONNECT: { _, _, _, _, _, _ in },
+            onRemoteClientConnected: { _ in },
+            onRemoteClientDisconnected: { _ in },
+            mapLocalRules: { [] },
+            mapRemoteRules: { [] },
+            sslSettings: {
+                var s = SSLProxySettings()
+                s.isEnabled = true
+                s.interceptAllHosts = false
+                s.includedHosts = ["127.0.0.1"]
+                s.interceptRemoteDevices = false
+                return s
+            },
+            leafCertificate: { host in try issuer.leafMaterial(for: host) },
+            blockListSettings: { BlockListSnapshot() },
+            rewriteRules: { [] },
+            rewriteEnabled: { false },
+            throttleSettings: { .off },
+            shouldBreakRequest: { _ in false },
+            shouldBreakResponse: { _ in false },
+            awaitBreakpoint: { _ in BreakpointDecision(action: .forward, modifiedData: nil) }
+        )
+
+        try await service.start(
+            configuration: HTTPProxyConfiguration(listenHost: "127.0.0.1", listenPort: proxyPort),
+            callbacks: callbacks
+        )
+        try await Task.sleep(for: .milliseconds(100))
+
+        let clientSSL = try HTTPSMITMConnector.makeClientSSLContext()
+        final class MITMTestClientHandler: ChannelInboundHandler, @unchecked Sendable {
+            typealias InboundIn = ByteBuffer
+            typealias OutboundOut = ByteBuffer
+            private let originPort: Int
+            private let clientSSL: NIOSSLContext
+            private let onResponse: @Sendable (String) -> Void
+            private var phase = 0
+            private var responseText = ""
+
+            init(originPort: Int, clientSSL: NIOSSLContext, onResponse: @escaping @Sendable (String) -> Void) {
+                self.originPort = originPort
+                self.clientSSL = clientSSL
+                self.onResponse = onResponse
+            }
+
+            func channelActive(context: ChannelHandlerContext) {
+                let connectReq = "CONNECT 127.0.0.1:\(originPort) HTTP/1.1\r\nHost: 127.0.0.1:\(originPort)\r\n\r\n"
+                context.writeAndFlush(wrapOutboundOut(context.channel.allocator.buffer(string: connectReq)), promise: nil)
+            }
+
+            func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+                var buf = unwrapInboundIn(data)
+                let text = buf.readString(length: buf.readableBytes) ?? ""
+                if phase == 0, text.contains("200"),
+                   let sslHandler = try? NIOSSLClientHandler(context: clientSSL, serverHostname: nil) {
+                    phase = 1
+                    context.pipeline.addHandler(sslHandler, position: .first).whenSuccess {
+                        let reqBody = "{\"ping\":\"pong\"}"
+                        let httpReq = "POST /api/verify?token=ok HTTP/1.1\r\nHost: 127.0.0.1:\(self.originPort)\r\nCookie: client=1\r\nContent-Type: application/json\r\nContent-Length: \(reqBody.utf8.count)\r\nConnection: close\r\n\r\n\(reqBody)"
+                        context.writeAndFlush(self.wrapOutboundOut(context.channel.allocator.buffer(string: httpReq)), promise: nil)
+                    }
+                } else if phase == 1 {
+                    responseText += text
+                    if responseText.contains("christmas2026") {
+                        let out = responseText
+                        context.close(promise: nil)
+                        onResponse(out)
+                    }
+                }
+            }
+
+            func channelInactive(context: ChannelHandlerContext) {
+                onResponse(responseText)
+            }
+        }
+
+        let responseStr: String = try await withCheckedThrowingContinuation { cont in
+            var resumed = false
+            let lock = NSLock()
+            @Sendable func finish(_ val: String) {
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return }
+                resumed = true
+                cont.resume(returning: val)
+            }
+            let _ = ClientBootstrap(group: group)
+                .channelInitializer { ch in
+                    ch.eventLoop.makeCompletedFuture {
+                        try ch.pipeline.syncOperations.addHandler(
+                            MITMTestClientHandler(originPort: originPort, clientSSL: clientSSL) { res in
+                                finish(res)
+                            }
+                        )
+                    }
+                }
+                .connect(host: "127.0.0.1", port: proxyPort)
+            group.next().scheduleTask(in: .seconds(5)) {
+                finish("TIMEOUT")
+            }
+        }
+
+        try await Task.sleep(for: .milliseconds(250))
+        await service.stop()
+
+        #expect(responseStr.contains("christmas2026"))
+        let captured = await box.all()
+        let decrypted = try #require(captured.first { $0.wasDecryptedHTTPS })
+        #expect(decrypted.responseStatus == 200)
+        #expect(String(decoding: decrypted.requestBody, as: UTF8.self).contains("\"ping\":\"pong\""))
+        #expect(String(decoding: decrypted.responseBody ?? Data(), as: UTF8.self).contains("christmas2026"))
+        #expect(BodyFormatting.parseQueryParams(from: decrypted.url).contains { $0.name == "token" && $0.value == "ok" })
+        #expect(BodyFormatting.parseResponseCookies(from: decrypted.responseHeaders ?? "").contains { $0.name == "session" && $0.value == "abc123" })
     }
 }
