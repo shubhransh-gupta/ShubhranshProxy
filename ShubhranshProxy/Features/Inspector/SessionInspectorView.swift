@@ -131,6 +131,36 @@ struct SessionInspectorView: View {
 
             Spacer()
 
+            if appState.sessionsForTable.count > 1,
+               let idx = appState.sessionsForTable.firstIndex(where: { $0.id == s.id }) {
+                HStack(spacing: 4) {
+                    Button {
+                        let prev = appState.sessionsForTable[max(0, idx - 1)]
+                        appState.sessions.selectedSessionId = prev.id
+                    } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .disabled(idx == 0)
+
+                    Text("\(idx + 1)/\(appState.sessionsForTable.count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+
+                    Button {
+                        let next = appState.sessionsForTable[min(appState.sessionsForTable.count - 1, idx + 1)]
+                        appState.sessions.selectedSessionId = next.id
+                    } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .disabled(idx >= appState.sessionsForTable.count - 1)
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(.quaternary.opacity(0.45), in: Capsule())
+            }
+
             if let ms = s.durationMs {
                 Text(String(format: "%.0f ms", ms))
                     .font(.caption.monospacedDigit())
@@ -150,11 +180,11 @@ struct SessionInspectorView: View {
     // MARK: - Charles-style Vertical Split Content Mode
 
     private func contentSplitTab(_ s: ProxySession) -> some View {
-        HSplitView {
+        VSplitView {
             requestPane(s)
-                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 130, maxHeight: .infinity)
             responsePane(s)
-                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity)
         }
     }
 
