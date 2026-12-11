@@ -23,11 +23,16 @@ struct ProxyToolbar: ToolbarContent {
         }
 
         ToolbarItem(placement: .principal) {
-            Text(appState.compactCaptureStatus)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .help(appState.detailedCaptureStatus)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(appState.isRunning ? Color.green : Color.secondary.opacity(0.45))
+                    .frame(width: 7, height: 7)
+                Text(appState.isRunning ? "Listening :\(appState.listenPort)" : "Stopped")
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .help(appState.detailedCaptureStatus)
         }
 
         ToolbarItemGroup(placement: .primaryAction) {

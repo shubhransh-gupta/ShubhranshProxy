@@ -46,6 +46,12 @@ struct CaptureWorkspaceView: View {
             ProxySettingsSheet(appState: state)
                 .frame(minWidth: 420, minHeight: 320)
         }
+        .background {
+            AntigravityBackdropView(
+                showWaves: state.wavyBackdropEnabled,
+                showChristmasStars: state.christmasStarsEnabled
+            )
+        }
         .onChange(of: state.activeCaptureView) { _, newView in
             if newView == .favorites {
                 appState.prepareFavoritesView()
