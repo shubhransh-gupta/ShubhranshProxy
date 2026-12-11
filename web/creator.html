@@ -14,9 +14,28 @@
 </head>
 <body>
   <div class="bg-stage" aria-hidden="true">
-    <div class="bg-orb a"></div>
-    <div class="bg-orb b"></div>
-    <div class="bg-orb c"></div>
+    <div class="bg-meteors">
+      <span class="meteor" style="top:8%;left:18%;animation-delay:0s"></span>
+      <span class="meteor" style="top:16%;left:62%;animation-delay:2.2s"></span>
+      <span class="meteor" style="top:28%;left:82%;animation-delay:4.1s"></span>
+      <span class="meteor" style="top:12%;left:42%;animation-delay:6.0s"></span>
+    </div>
+    <svg class="bg-tree" viewBox="0 0 180 240" fill="none">
+      <polygon points="90,14 42,92 66,92 28,154 56,154 16,214 164,214 124,154 152,154 114,92 138,92" fill="#15803d" opacity="0.14"/>
+      <rect x="78" y="214" width="24" height="22" rx="3" fill="#92400e" opacity="0.18"/>
+      <polygon points="90,2 94,12 104,12 96,18 99,28 90,22 81,28 84,18 76,12 86,12" fill="#eab308" opacity="0.55"/>
+      <circle cx="72" cy="128" r="4" fill="#dc2626" opacity="0.45"/>
+      <circle cx="106" cy="144" r="4" fill="#eab308" opacity="0.50"/>
+      <circle cx="62" cy="186" r="4.5" fill="#dc2626" opacity="0.45"/>
+      <circle cx="114" cy="192" r="4" fill="#16a34a" opacity="0.45"/>
+    </svg>
+    <svg class="bg-santa" viewBox="0 0 140 140" fill="none">
+      <circle cx="70" cy="78" r="32" fill="#dc2626" opacity="0.14"/>
+      <path d="M40 62 C44 30, 96 24, 108 58 Z" fill="#dc2626" opacity="0.22"/>
+      <rect x="36" y="58" width="70" height="12" rx="6" fill="#e5e7eb" opacity="0.55"/>
+      <circle cx="108" cy="56" r="8" fill="#e5e7eb" opacity="0.65"/>
+      <path d="M48 76 Q70 108 92 76" fill="#e5e7eb" opacity="0.5"/>
+    </svg>
   </div>
   <div class="page">
     <header class="nav-float">
