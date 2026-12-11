@@ -1902,3 +1902,86 @@ footer.site-footer {
   .logo-story-arrow { display: none; }
   .profile-hero { grid-template-columns: 1fr; }
 }
+
+/* Antigravity Wavy Aurora + Minimalistic Christmas Stars */
+.bg-waves {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 55vh;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.bg-waves .wave {
+  fill: rgba(95, 97, 237, 0.08);
+  animation: wave-drift 14s ease-in-out infinite alternate;
+}
+
+.bg-waves .wave-2 {
+  fill: rgba(0, 111, 255, 0.06);
+  animation-duration: 19s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes wave-drift {
+  0% { transform: translateX(-2%) translateY(0); }
+  100% { transform: translateX(2%) translateY(-12px); }
+}
+
+.bg-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bg-stars .star {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: radial-gradient(circle, rgba(95, 97, 237, 0.55) 0%, transparent 70%);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  animation: star-twinkle 4.5s ease-in-out infinite;
+}
+
+.bg-stars .star.gold {
+  width: 9px;
+  height: 9px;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.6) 0%, transparent 70%);
+}
+
+@keyframes star-twinkle {
+  0%, 100% { opacity: 0.18; transform: scale(0.85); }
+  50% { opacity: 0.65; transform: scale(1.15); }
+}
+
+.brew-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px auto 0;
+  padding: 8px 10px 8px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(13, 13, 13, 0.05);
+}
+
+.brew-copy {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.brew-copy:hover { opacity: 0.92; transform: translateY(-1px); }
