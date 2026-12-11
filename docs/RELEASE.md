@@ -122,7 +122,7 @@ The landing page lives in [`web/index.html`](../web/index.html).
 3. Create public repo `ShubhranshProxy-downloads` for the landing page + releases (see `web/` folder)
 4. Push to `main` — [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) deploys `web/` automatically
 
-Live URL: `https://shubhransh-gupta.github.io/ShubhranshProxy-downloads/`
+Live URL: `https://shubhransh-proxy.vercel.app/`
 
 ### Updating the site
 
