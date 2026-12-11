@@ -8,8 +8,9 @@
 import Foundation
 import Observation
 
-private let maxInMemorySessions = 20_000
+private let maxInMemorySessions = 3_000
 private let maxStoredBodyBytes = 512 * 1024
+private let maxTotalBodyBytes = 80 * 1024 * 1024
 private let mapLocalRulesKey = "ShubhranshProxy.mapLocalRules"
 private let mapRemoteRulesKey = "ShubhranshProxy.mapRemoteRules"
 
@@ -126,10 +127,30 @@ final class SessionStore {
         }
         let session = ProxySession(snapshot: snap)
         sessions.insert(session, at: 0)
+        enforceMemoryBudget()
+        onSessionsChanged?()
+    }
+
+    private func enforceMemoryBudget() {
         if sessions.count > maxInMemorySessions {
             sessions.removeLast(sessions.count - maxInMemorySessions)
         }
-        onSessionsChanged?()
+        var totalBody = 0
+        for s in sessions {
+            totalBody += s.requestBody.count + (s.responseBody?.count ?? 0)
+        }
+        if totalBody > maxTotalBodyBytes {
+            // Evict bodies from oldest sessions first while preserving URL/method/status/headers metadata.
+            for idx in sessions.indices.reversed() where totalBody > maxTotalBodyBytes {
+                let reqCount = sessions[idx].requestBody.count
+                let resCount = sessions[idx].responseBody?.count ?? 0
+                if reqCount > 0 || resCount > 0 {
+                    totalBody -= (reqCount + resCount)
+                    sessions[idx].requestBody = Data()
+                    sessions[idx].responseBody = nil
+                }
+            }
+        }
     }
 
     func ingestCONNECT(
@@ -173,7 +194,14 @@ final class SessionStore {
     }
 
     private func importSnapshots(_ loaded: [HTTPExchangeSnapshot], merge: Bool) {
-        let mapped = loaded.map(ProxySession.init(snapshot:))
+        let mapped = loaded.map { raw -> ProxySession in
+            var snap = raw
+            snap.requestBody = Self.cap(snap.requestBody)
+            if let body = snap.responseBody {
+                snap.responseBody = Self.cap(body)
+            }
+            return ProxySession(snapshot: snap)
+        }
         if merge {
             sessions.append(contentsOf: mapped)
             sessions.sort { $0.startedAt > $1.startedAt }
@@ -182,6 +210,7 @@ final class SessionStore {
             selectedSessionId = nil
             try? database?.deleteAll()
         }
+        enforceMemoryBudget()
         onSessionsChanged?()
     }
 

@@ -69,6 +69,18 @@ final class AppState {
     var mappingToolsPrefill: MappingToolsPrefill?
     var showMappingToolsSheet = false
     var sessionContentFilter: SessionContentFilter = .all
+    /// Stream-Safe Privacy Mode — redacts Authorization, Cookies, API keys, and JWTs in the UI.
+    var streamSafeMode = UserDefaults.standard.object(forKey: "ShubhranshProxy.streamSafeMode") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(streamSafeMode, forKey: "ShubhranshProxy.streamSafeMode") }
+    }
+    /// Antigravity wavy backdrop & minimalistic Christmas stars toggles.
+    var wavyBackdropEnabled = UserDefaults.standard.object(forKey: "ShubhranshProxy.wavyBackdropEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(wavyBackdropEnabled, forKey: "ShubhranshProxy.wavyBackdropEnabled") }
+    }
+    var christmasStarsEnabled = UserDefaults.standard.object(forKey: "ShubhranshProxy.christmasStarsEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(christmasStarsEnabled, forKey: "ShubhranshProxy.christmasStarsEnabled") }
+    }
+    private var catalogRefreshTask: Task<Void, Never>?
 
     init() {
         loadListenSettings()
@@ -311,6 +323,9 @@ final class AppState {
                 bpBox.awaitDecision(pending: pending) { item in
                     Task { @MainActor in breakpoints.queue(item) }
                 }
+            },
+            rootCACertificateDER: {
+                try? CertificateAuthority.loadPersistedRoot()?.certificateDER
             }
         )
     }
@@ -584,7 +599,12 @@ final class AppState {
 
     private func invalidateTrafficCatalogCache() {
         catalogSessionCount = -1
-        trafficCatalogRevision += 1
+        catalogRefreshTask?.cancel()
+        catalogRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.trafficCatalogRevision += 1
+        }
     }
 
     private func refreshTrafficCatalogIfNeeded() {
@@ -971,37 +991,48 @@ final class AppState {
     }
 
     var sessionsForTable: [ProxySession] {
-        var list = sessions.filteredSessions
-        if showFavoritesOnly {
-            list = list.filter {
-                features.favorites.isFavoriteEndpoint($0.url) || features.favorites.isFavorite($0.host)
+        let baseList = sessions.filteredSessions
+        let favs = features.favorites
+        let favoritesOnly = showFavoritesOnly
+        let deviceFilter = selectedDeviceFilter
+        let domainFilter = selectedDomainFilter
+        let baseURLFilter = selectedBaseURLFilter
+        let endpointKey = selectedEndpointKey
+        let urlFilter = selectedURLFilter
+        let contentFilter = sessionContentFilter
+
+        return baseList.filter { session in
+            if session.method == "DEVICE" { return false }
+            if favoritesOnly && !(favs.isFavoriteEndpoint(session.url) || favs.isFavorite(session.host)) {
+                return false
             }
-        }
-        if let device = selectedDeviceFilter, !device.isEmpty {
-            list = list.filter { TrafficDeviceCatalog.deviceKey(for: $0) == device }
-        }
-        if let domain = selectedDomainFilter, !domain.isEmpty {
-            list = list.filter { $0.host.caseInsensitiveCompare(domain) == .orderedSame }
-        }
-        if let base = selectedBaseURLFilter, !base.isEmpty {
-            list = list.filter { APITrafficCatalog.baseURL(from: $0.url) == base }
-        }
-        if let endpoint = selectedEndpointKey, !endpoint.isEmpty {
-            list = list.filter {
-                APITrafficCatalog.endpointKey(
-                    method: $0.method,
-                    url: $0.url,
-                    host: $0.host,
-                    isCONNECT: $0.isCONNECT
-                ) == endpoint
+            if let device = deviceFilter, !device.isEmpty,
+               TrafficDeviceCatalog.deviceKey(for: session) != device {
+                return false
             }
+            if let domain = domainFilter, !domain.isEmpty,
+               session.host.caseInsensitiveCompare(domain) != .orderedSame {
+                return false
+            }
+            if let base = baseURLFilter, !base.isEmpty,
+               APITrafficCatalog.baseURL(from: session.url) != base {
+                return false
+            }
+            if let endpoint = endpointKey, !endpoint.isEmpty,
+               APITrafficCatalog.endpointKey(
+                   method: session.method,
+                   url: session.url,
+                   host: session.host,
+                   isCONNECT: session.isCONNECT
+               ) != endpoint {
+                return false
+            }
+            if let url = urlFilter, !url.isEmpty,
+               SessionDisplayRules.normalizedURLKey(session.url) != url {
+                return false
+            }
+            return contentFilter.matches(session)
         }
-        if let url = selectedURLFilter, !url.isEmpty {
-            list = list.filter { SessionDisplayRules.normalizedURLKey($0.url) == url }
-        }
-        list = list.filter { sessionContentFilter.matches($0) }
-        list = list.filter { $0.method != "DEVICE" }
-        return list
     }
 
     var trafficDeviceGroups: [TrafficDeviceGroup] {
@@ -1154,6 +1185,27 @@ final class AppState {
         returnToCaptureHome()
     }
 
+    /// One-click "Stub as Instant Mock": writes the captured response body to a local mock file and enables a Map Local rule.
+    func stubAsMapLocal(for session: ProxySession) {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("ShubhranshProxy/mocks", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ext = (session.mimeType?.lowercased().contains("json") == true) ? "json" : "txt"
+        let fileURL = dir.appendingPathComponent("mock-\(session.id.uuidString.prefix(8)).\(ext)")
+        let bodyData = session.responseBody ?? Data("{}".utf8)
+        try? bodyData.write(to: fileURL)
+
+        let rule = MapLocalRule(
+            pattern: session.url,
+            localFileURL: fileURL,
+            contentType: session.mimeType ?? "application/json",
+            isEnabled: true
+        )
+        sessions.mapLocalRules.insert(rule, at: 0)
+        sessions.persistMappingRules()
+        syncMappingMailboxes()
+    }
+
     /// Returns to the main capture screen from tools, map editors, or SSL.
     func returnToCaptureHome() {
         activeCaptureView = .sessions
@@ -1166,6 +1218,8 @@ enum SessionContentFilter: String, CaseIterable, Identifiable {
     case http = "HTTP"
     case https = "HTTPS"
     case json = "JSON"
+    case slow = "Slow >1s"
+    case errors = "Errors"
     case other = "Other"
 
     var id: String { rawValue }
@@ -1182,6 +1236,12 @@ enum SessionContentFilter: String, CaseIterable, Identifiable {
         case .json:
             if let mime = session.mimeType?.lowercased(), mime.contains("json") { return true }
             if let body = session.responseBody, BodyFormatting.looksLikeJSON(body) { return true }
+            return false
+        case .slow:
+            return (session.durationMs ?? 0) >= 1000
+        case .errors:
+            if let err = session.errorMessage, !err.isEmpty { return true }
+            if let status = session.responseStatus, status >= 400 { return true }
             return false
         case .other:
             if let mime = session.mimeType?.lowercased() {

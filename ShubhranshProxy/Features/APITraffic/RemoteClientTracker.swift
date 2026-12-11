@@ -32,6 +32,10 @@ final class RemoteClientTracker {
         } else {
             clients[normalized] = Client(ip: normalized, lastSeen: now, activeConnections: 1)
         }
+        if clients.count > 50 {
+            let cutoff = now.addingTimeInterval(-1800)
+            clients = clients.filter { $0.value.activeConnections > 0 || $0.value.lastSeen > cutoff }
+        }
     }
 
     func noteDisconnection(from ip: String) {

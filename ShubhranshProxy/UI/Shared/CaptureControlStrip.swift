@@ -45,6 +45,28 @@ struct CaptureControlStrip: View {
 
                 exportMenu
                 toolsMenu
+
+                Divider().frame(height: 18)
+
+                Toggle(isOn: Binding(
+                    get: { appState.streamSafeMode },
+                    set: { appState.streamSafeMode = $0 }
+                )) {
+                    Label("Stream-Safe", systemImage: appState.streamSafeMode ? "eye.slash.fill" : "eye.slash")
+                }
+                .toggleStyle(.button)
+                .tint(appState.streamSafeMode ? .orange : .secondary)
+                .help("Redact Authorization, Cookies, API keys & secrets for screen sharing")
+
+                Toggle(isOn: Binding(
+                    get: { appState.christmasStarsEnabled },
+                    set: { appState.christmasStarsEnabled = $0 }
+                )) {
+                    Label("Stars", systemImage: "sparkles")
+                }
+                .toggleStyle(.button)
+                .tint(appState.christmasStarsEnabled ? .yellow : .secondary)
+                .help("Toggle minimalistic Christmas stars in background")
             }
             .buttonStyle(.borderless)
             .labelStyle(.titleAndIcon)

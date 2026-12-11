@@ -159,4 +159,58 @@ enum HARExporter {
         }
         return parts.joined(separator: " ")
     }
+
+    static func exportSwiftURLSession(session: ProxySession) -> String {
+        var lines = [
+            "import Foundation",
+            "",
+            "var request = URLRequest(url: URL(string: \"\(session.url)\")!)",
+            "request.httpMethod = \"\(session.method)\""
+        ]
+        for line in session.requestHeaders.split(separator: "\r\n").dropFirst() {
+            if line.isEmpty { break }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let val = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if key.lowercased() == "host" || key.lowercased() == "content-length" { continue }
+            let escapedVal = val.replacingOccurrences(of: "\"", with: "\\\"")
+            lines.append("request.setValue(\"\(escapedVal)\", forHTTPHeaderField: \"\(key)\")")
+        }
+        if !session.requestBody.isEmpty, let body = String(data: session.requestBody, encoding: .utf8) {
+            let escapedBody = body.replacingOccurrences(of: "\"\"\"", with: "\\\"\\\"\\\"")
+            lines.append("request.httpBody = \"\"\"\n\(escapedBody)\n\"\"\".data(using: .utf8)")
+        }
+        lines.append("")
+        lines.append("let (data, response) = try await URLSession.shared.data(for: request)")
+        return lines.joined(separator: "\n")
+    }
+
+    static func exportFetchJS(session: ProxySession) -> String {
+        var headerPairs: [String] = []
+        for line in session.requestHeaders.split(separator: "\r\n").dropFirst() {
+            if line.isEmpty { break }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let val = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if key.lowercased() == "host" || key.lowercased() == "content-length" { continue }
+            let escapedVal = val.replacingOccurrences(of: "\"", with: "\\\"")
+            headerPairs.append("    \"\(key)\": \"\(escapedVal)\"")
+        }
+        var lines = [
+            "const response = await fetch(\"\(session.url)\", {",
+            "  method: \"\(session.method)\","
+        ]
+        if !headerPairs.isEmpty {
+            lines.append("  headers: {")
+            lines.append(headerPairs.joined(separator: ",\n"))
+            lines.append("  },")
+        }
+        if !session.requestBody.isEmpty, let body = String(data: session.requestBody, encoding: .utf8) {
+            let escaped = body.replacingOccurrences(of: "`", with: "\\`")
+            lines.append("  body: `\(escaped)`,")
+        }
+        lines.append("});")
+        lines.append("const data = await response.text();")
+        return lines.joined(separator: "\n")
+    }
 }

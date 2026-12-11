@@ -11,6 +11,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case request = "Request"
     case response = "Response"
     case headers = "Headers"
+    case jwt = "JWT X-Ray"
     var id: String { rawValue }
 }
 
@@ -121,6 +122,8 @@ struct SessionInspectorView: View {
             responseTab(s)
         case .headers:
             headersTab(s)
+        case .jwt:
+            jwtTab(s)
         }
     }
 
@@ -160,11 +163,69 @@ struct SessionInspectorView: View {
     }
 
     private func headersTab(_ s: ProxySession) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let reqHeaders = appState.streamSafeMode ? JWTInspector.redactHeaders(s.requestHeaders) : s.requestHeaders
+        let resHeaders = s.responseHeaders.map { appState.streamSafeMode ? JWTInspector.redactHeaders($0) : $0 }
+        return VStack(alignment: .leading, spacing: 12) {
+            if appState.streamSafeMode {
+                Label("Stream-Safe Mode active — sensitive headers redacted", systemImage: "eye.slash.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             Text("Request").font(.caption.weight(.semibold))
-            monoBlock(s.requestHeaders)
+            monoBlock(reqHeaders)
             Text("Response").font(.caption.weight(.semibold))
-            if let h = s.responseHeaders { monoBlock(h) } else { Text("(none)").foregroundStyle(.secondary) }
+            if let h = resHeaders { monoBlock(h) } else { Text("(none)").foregroundStyle(.secondary) }
+        }
+    }
+
+    @ViewBuilder
+    private func jwtTab(_ s: ProxySession) -> some View {
+        let jwts = JWTInspector.extractJWTs(from: s)
+        if appState.streamSafeMode {
+            Label("Stream-Safe Mode is active — JWT payloads are hidden while screen sharing.", systemImage: "eye.slash.fill")
+                .font(.callout)
+                .foregroundStyle(.orange)
+        } else if jwts.isEmpty {
+            ContentUnavailableView(
+                "No JWT Detected",
+                systemImage: "key.slash",
+                description: Text("No JSON Web Tokens were found in headers or bodies for this exchange.")
+            )
+            .frame(maxWidth: .infinity)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(jwts) { jwt in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(jwt.source, systemImage: "key.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.indigo)
+                            Spacer()
+                            if let expiry = jwt.expirySummary {
+                                Text(expiry)
+                                    .font(.caption.bold().monospacedDigit())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background((jwt.isExpired ? Color.red : Color.green).opacity(0.16))
+                                    .foregroundStyle(jwt.isExpired ? .red : .green)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        if let sub = jwt.subject {
+                            LabeledContent("Subject (sub)", value: sub).font(.caption)
+                        }
+                        if let iss = jwt.issuer {
+                            LabeledContent("Issuer (iss)", value: iss).font(.caption)
+                        }
+                        Text("Payload").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        monoBlock(jwt.payloadJSON)
+                        Text("Header").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        monoBlock(jwt.headerJSON)
+                    }
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
         }
     }
 
@@ -206,9 +267,11 @@ struct SessionInspectorView: View {
                 monoBlock(BodyFormatting.displayText(data))
             }
         case .text:
-            monoBlock(BodyFormatting.displayText(data))
+            let raw = BodyFormatting.displayText(data)
+            monoBlock(appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw)
         case .json:
-            monoBlock(BodyFormatting.jsonModeDisplay(data))
+            let raw = BodyFormatting.jsonModeDisplay(data)
+            monoBlock(appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw)
         case .hex:
             monoBlock(BodyFormatting.hexDump(data))
         }
