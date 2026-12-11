@@ -1,27 +1,25 @@
 :root {
-  color-scheme: light;
-  --bg: #edeceb;
-  --bg-soft: #f7f7f7;
-  --surface: #ffffff;
-  --text: #0d0d0d;
-  --text-muted: rgba(13, 13, 13, 0.58);
-  --text-soft: rgba(13, 13, 13, 0.4);
-  --accent: #5f61ed;
-  --accent-soft: #9191ff;
-  --accent-blue: #006fff;
-  --border: rgba(13, 13, 13, 0.08);
-  --glass: rgba(255, 255, 255, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.55);
-  --shadow: 0 24px 80px rgba(13, 13, 13, 0.08);
+  color-scheme: dark;
+  --bg: #080c1c;
+  --bg-soft: #0f162d;
+  --surface: rgba(17, 24, 48, 0.78);
+  --text: #f8fafc;
+  --text-muted: rgba(248, 250, 252, 0.70);
+  --text-soft: rgba(248, 250, 252, 0.50);
+  --accent: #6d6ff7;
+  --accent-soft: #9ca3ff;
+  --accent-blue: #38bdf8;
+  --border: rgba(255, 255, 255, 0.12);
+  --glass: rgba(15, 23, 42, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
   --shadow-3d:
-    0 1px 1px rgba(13, 13, 13, 0.03),
-    0 2px 4px rgba(13, 13, 13, 0.04),
-    0 8px 16px rgba(13, 13, 13, 0.05),
-    0 24px 48px rgba(95, 97, 237, 0.08);
+    0 1px 1px rgba(0, 0, 0, 0.25),
+    0 4px 12px rgba(0, 0, 0, 0.30),
+    0 16px 32px rgba(95, 97, 237, 0.12);
   --shadow-3d-hover:
-    0 2px 4px rgba(13, 13, 13, 0.04),
-    0 12px 24px rgba(13, 13, 13, 0.08),
-    0 32px 64px rgba(95, 97, 237, 0.14);
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    0 20px 44px rgba(109, 111, 247, 0.22);
   --radius-xl: 28px;
   --radius-lg: 20px;
   --radius-md: 16px;
@@ -954,14 +952,15 @@ section.block {
 }
 
 .feature-card {
-  background: linear-gradient(180deg, #ffffff 0%, #f8f8f8 100%);
+  background: var(--glass);
+  backdrop-filter: blur(20px);
   border-radius: var(--radius-xl);
   padding: 32px;
   min-height: 220px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-3d);
   transform-style: preserve-3d;
   transition:
@@ -2040,4 +2039,20 @@ footer.site-footer {
     transform: translateY(108vh) translateX(28px);
     opacity: 0;
   }
+}
+
+/* Winter Night Liquid Glass Overrides */
+.card, .quote-card, .pricing-card, .faq-item, .step, .release-item, .nav-float, .mockup-window {
+  background: var(--glass) !important;
+  border-color: var(--glass-border) !important;
+  backdrop-filter: blur(22px);
+}
+.icon-chip {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.terminal {
+  background: rgba(5, 8, 18, 0.85) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
