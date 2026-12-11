@@ -2,6 +2,8 @@
 
 Native macOS HTTP(S) debugging proxy (Charles / Proxyman style). Capture traffic from **this Mac** and from **iPhone / Android** on the same Wi‑Fi.
 
+**Website & Downloads:** [shubhransh-proxy.vercel.app](https://shubhransh-proxy.vercel.app)
+
 ---
 
 ## Requirements
