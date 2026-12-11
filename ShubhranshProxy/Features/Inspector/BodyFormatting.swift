@@ -139,4 +139,54 @@ enum BodyFormatting {
         let slice = data.prefix(maxBytes)
         return slice.map { String(format: "%02X", $0) }.joined(separator: " ")
     }
+
+    static func rawJSONText(_ data: Data, maxBytes: Int = maxInspectorBytes) -> String {
+        guard !data.isEmpty else { return "" }
+        if looksLikeGzip(data) { return displayText(data, maxBytes: maxBytes) }
+        let slice = Data(data.prefix(maxBytes))
+        var text = String(decoding: slice, as: UTF8.self)
+        if data.count > maxBytes {
+            text += "\n\n… truncated (\(data.count) bytes total) …"
+        }
+        return text
+    }
+
+    static func parseQueryParams(from urlString: String) -> [(name: String, value: String)] {
+        guard let comps = URLComponents(string: urlString), let items = comps.queryItems else { return [] }
+        return items.map { ($0.name, $0.value ?? "") }
+    }
+
+    static func parseHeaderPairs(from headerBlock: String) -> [(name: String, value: String)] {
+        headerBlock
+            .split(separator: "\r\n")
+            .dropFirst() // request/status line
+            .compactMap { line -> (String, String)? in
+                guard !line.isEmpty, let colon = line.firstIndex(of: ":") else { return nil }
+                let name = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
+                let val = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+                return (name, val)
+            }
+    }
+
+    static func parseRequestCookies(from headerBlock: String) -> [(name: String, value: String)] {
+        parseHeaderPairs(from: headerBlock)
+            .filter { $0.name.caseInsensitiveCompare("Cookie") == .orderedSame }
+            .flatMap { pair in
+                pair.value.split(separator: ";").compactMap { part -> (String, String)? in
+                    let trimmed = part.trimmingCharacters(in: .whitespaces)
+                    guard let eq = trimmed.firstIndex(of: "=") else { return nil }
+                    return (String(trimmed[..<eq]), String(trimmed[trimmed.index(after: eq)...]))
+                }
+            }
+    }
+
+    static func parseResponseCookies(from headerBlock: String) -> [(name: String, value: String)] {
+        parseHeaderPairs(from: headerBlock)
+            .filter { $0.name.caseInsensitiveCompare("Set-Cookie") == .orderedSame }
+            .compactMap { pair -> (String, String)? in
+                let firstPart = pair.value.split(separator: ";", maxSplits: 1).first.map(String.init) ?? pair.value
+                guard let eq = firstPart.firstIndex(of: "=") else { return ("Set-Cookie", pair.value) }
+                return (String(firstPart[..<eq]), String(firstPart[firstPart.index(after: eq)...]))
+            }
+    }
 }
