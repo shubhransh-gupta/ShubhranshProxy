@@ -1985,3 +1985,59 @@ footer.site-footer {
 }
 
 .brew-copy:hover { opacity: 0.92; transform: translateY(-1px); }
+
+/* Christmas Holiday Theme Accents */
+.bg-stage {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% -10%, rgba(220, 38, 38, 0.08), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 85% 18%, rgba(22, 163, 74, 0.08), transparent 55%),
+    radial-gradient(ellipse 45% 35% at 12% 72%, rgba(234, 179, 8, 0.08), transparent 55%),
+    var(--bg);
+}
+
+.pill-holiday {
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 55%, #d97706 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.25);
+}
+
+.bg-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bg-snow .flake {
+  position: absolute;
+  top: -12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 8px rgba(95, 97, 237, 0.25);
+  animation: snow-fall linear infinite;
+}
+
+.bg-snow .flake:nth-child(odd) {
+  width: 4px;
+  height: 4px;
+  opacity: 0.65;
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translateY(-10vh) translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  90% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(108vh) translateX(28px);
+    opacity: 0;
+  }
+}
