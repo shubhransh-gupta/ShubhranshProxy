@@ -4,7 +4,7 @@
   var REPO = "shubhransh-gupta/ShubhranshProxy";
   var API_URL = "https://api.github.com/repos/" + REPO + "/releases?per_page=20";
   var FALLBACK_DOWNLOAD =
-    "https://github.com/shubhransh-gupta/ShubhranshProxy/releases/download/v3.0.2/ShubhranshProxy-3.0.2.dmg";
+    "https://github.com/shubhransh-gupta/ShubhranshProxy/releases/download/v3.10.0/ShubhranshProxy-3.10.0.dmg";
   var latestDownloadUrl = FALLBACK_DOWNLOAD;
   var releaseRequest = null;
 
