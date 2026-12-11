@@ -191,16 +191,17 @@ final class HTTPProxyChannelHandler: ChannelInboundHandler, RemovableChannelHand
             self.callbacks.onCONNECT(
                 request.target, true, nil, clientAppName, clientIPAddress, connectHeaders
             )
-            let pending = self.takePostConnectBuffer()
-            var connectFuture: EventLoopFuture<Void> = upstream.eventLoop.makeSucceededFuture(())
-            if !pending.isEmpty {
-                var buf = upstream.allocator.buffer(bytes: pending)
-                connectFuture = upstream.writeAndFlush(buf)
-            }
-            return connectFuture.flatMap {
-                clientContext.pipeline.removeHandler(self).flatMap { _ in
-                    clientChannel.pipeline.addHandler(PeerRelayHandler(peer: upstream)).flatMap { _ in
-                        upstream.pipeline.addHandler(PeerRelayHandler(peer: clientChannel))
+            // Attach relay handlers BEFORE flushing buffered ClientHello so early upstream
+            // ServerHello bytes are never dropped.
+            return clientContext.pipeline.removeHandler(self).flatMap { _ in
+                clientChannel.pipeline.addHandler(PeerRelayHandler(peer: upstream)).flatMap { _ in
+                    upstream.pipeline.addHandler(PeerRelayHandler(peer: clientChannel)).flatMap { _ in
+                        let pending = self.takePostConnectBuffer()
+                        guard !pending.isEmpty else {
+                            return upstream.eventLoop.makeSucceededFuture(())
+                        }
+                        let buf = upstream.allocator.buffer(bytes: pending)
+                        return upstream.writeAndFlush(buf)
                     }
                 }
             }
