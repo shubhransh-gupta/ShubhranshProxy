@@ -14,38 +14,31 @@
 </head>
 <body>
   <div class="bg-stage" aria-hidden="true">
-    <div class="bg-orb a"></div>
-    <div class="bg-orb b"></div>
-    <div class="bg-orb c"></div>
-    <svg class="bg-waves" viewBox="0 0 1440 540" preserveAspectRatio="none">
-      <path class="wave wave-1" d="M0,260 C240,180 480,340 720,250 C960,160 1200,310 1440,220 L1440,540 L0,540 Z" />
-      <path class="wave wave-2" d="M0,330 C320,250 640,410 960,310 C1180,240 1320,330 1440,290 L1440,540 L0,540 Z" />
+    <!-- Sparkling meteors -->
+    <div class="bg-meteors">
+      <span class="meteor" style="top:8%;left:18%;animation-delay:0s"></span>
+      <span class="meteor" style="top:16%;left:62%;animation-delay:2.2s"></span>
+      <span class="meteor" style="top:28%;left:82%;animation-delay:4.1s"></span>
+      <span class="meteor" style="top:12%;left:42%;animation-delay:6.0s"></span>
+    </div>
+    <!-- Minimalistic Christmas Tree -->
+    <svg class="bg-tree" viewBox="0 0 180 240" fill="none">
+      <polygon points="90,14 42,92 66,92 28,154 56,154 16,214 164,214 124,154 152,154 114,92 138,92" fill="#15803d" opacity="0.14"/>
+      <rect x="78" y="214" width="24" height="22" rx="3" fill="#92400e" opacity="0.18"/>
+      <polygon points="90,2 94,12 104,12 96,18 99,28 90,22 81,28 84,18 76,12 86,12" fill="#eab308" opacity="0.55"/>
+      <circle cx="72" cy="128" r="4" fill="#dc2626" opacity="0.45"/>
+      <circle cx="106" cy="144" r="4" fill="#eab308" opacity="0.50"/>
+      <circle cx="62" cy="186" r="4.5" fill="#dc2626" opacity="0.45"/>
+      <circle cx="114" cy="192" r="4" fill="#16a34a" opacity="0.45"/>
     </svg>
-    <div class="bg-stars">
-      <span class="star" style="top:11%;left:14%;animation-delay:0s"></span>
-      <span class="star gold" style="top:18%;left:78%;animation-delay:0.8s"></span>
-      <span class="star" style="top:29%;left:34%;animation-delay:1.5s"></span>
-      <span class="star gold" style="top:15%;left:56%;animation-delay:2.1s"></span>
-      <span class="star" style="top:42%;left:88%;animation-delay:0.4s"></span>
-      <span class="star" style="top:54%;left:9%;animation-delay:1.9s"></span>
-      <span class="star gold" style="top:64%;left:72%;animation-delay:1.1s"></span>
-      <span class="star" style="top:77%;left:24%;animation-delay:2.6s"></span>
-      <span class="star gold" style="top:84%;left:52%;animation-delay:0.6s"></span>
-      <span class="star" style="top:48%;left:61%;animation-delay:2.3s"></span>
-    </div>
-    <div class="bg-snow">
-      <span class="flake" style="left:6%;animation-duration:13s;animation-delay:0s"></span>
-      <span class="flake" style="left:14%;animation-duration:17s;animation-delay:-4s"></span>
-      <span class="flake" style="left:23%;animation-duration:15s;animation-delay:-8s"></span>
-      <span class="flake" style="left:31%;animation-duration:19s;animation-delay:-2s"></span>
-      <span class="flake" style="left:41%;animation-duration:14s;animation-delay:-11s"></span>
-      <span class="flake" style="left:50%;animation-duration:18s;animation-delay:-6s"></span>
-      <span class="flake" style="left:59%;animation-duration:16s;animation-delay:-1s"></span>
-      <span class="flake" style="left:68%;animation-duration:20s;animation-delay:-9s"></span>
-      <span class="flake" style="left:77%;animation-duration:14s;animation-delay:-5s"></span>
-      <span class="flake" style="left:86%;animation-duration:17s;animation-delay:-13s"></span>
-      <span class="flake" style="left:93%;animation-duration:15s;animation-delay:-3s"></span>
-    </div>
+    <!-- Minimalistic Red Santa Motif -->
+    <svg class="bg-santa" viewBox="0 0 140 140" fill="none">
+      <circle cx="70" cy="78" r="32" fill="#dc2626" opacity="0.14"/>
+      <path d="M40 62 C44 30, 96 24, 108 58 Z" fill="#dc2626" opacity="0.22"/>
+      <rect x="36" y="58" width="70" height="12" rx="6" fill="#e5e7eb" opacity="0.55"/>
+      <circle cx="108" cy="56" r="8" fill="#e5e7eb" opacity="0.65"/>
+      <path d="M48 76 Q70 108 92 76" fill="#e5e7eb" opacity="0.5"/>
+    </svg>
   </div>
 
   <div class="page">
@@ -82,8 +75,8 @@
       <div class="hero-fade-top"></div>
       <div class="hero-inner">
         <div class="hero-badge">
-          <span class="pill pill-holiday release-version">v2.9.0</span>
-          <span>✦ Holiday Edition · 100% free · No subscription</span>
+          <span class="pill release-version">v2.9.0</span>
+          <span>🎄 Holiday Edition · 100% free · No subscription</span>
         </div>
         <h1>Your smart HTTP(S) debugger</h1>
         <p class="hero-lead">

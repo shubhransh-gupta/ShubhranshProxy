@@ -1,25 +1,27 @@
 :root {
-  color-scheme: dark;
-  --bg: #080c1c;
-  --bg-soft: #0f162d;
-  --surface: rgba(17, 24, 48, 0.78);
-  --text: #f8fafc;
-  --text-muted: rgba(248, 250, 252, 0.70);
-  --text-soft: rgba(248, 250, 252, 0.50);
-  --accent: #6d6ff7;
-  --accent-soft: #9ca3ff;
-  --accent-blue: #38bdf8;
-  --border: rgba(255, 255, 255, 0.12);
-  --glass: rgba(15, 23, 42, 0.68);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  color-scheme: light;
+  --bg: #edeceb;
+  --bg-soft: #f7f7f7;
+  --surface: #ffffff;
+  --text: #0d0d0d;
+  --text-muted: rgba(13, 13, 13, 0.58);
+  --text-soft: rgba(13, 13, 13, 0.4);
+  --accent: #5f61ed;
+  --accent-soft: #9191ff;
+  --accent-blue: #006fff;
+  --border: rgba(13, 13, 13, 0.08);
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --shadow: 0 24px 80px rgba(13, 13, 13, 0.08);
   --shadow-3d:
-    0 1px 1px rgba(0, 0, 0, 0.25),
-    0 4px 12px rgba(0, 0, 0, 0.30),
-    0 16px 32px rgba(95, 97, 237, 0.12);
+    0 1px 1px rgba(13, 13, 13, 0.03),
+    0 2px 4px rgba(13, 13, 13, 0.04),
+    0 8px 16px rgba(13, 13, 13, 0.05),
+    0 24px 48px rgba(95, 97, 237, 0.08);
   --shadow-3d-hover:
-    0 4px 12px rgba(0, 0, 0, 0.35),
-    0 20px 44px rgba(109, 111, 247, 0.22);
+    0 2px 4px rgba(13, 13, 13, 0.04),
+    0 12px 24px rgba(13, 13, 13, 0.08),
+    0 32px 64px rgba(95, 97, 237, 0.14);
   --radius-xl: 28px;
   --radius-lg: 20px;
   --radius-md: 16px;
@@ -952,15 +954,14 @@ section.block {
 }
 
 .feature-card {
-  background: var(--glass);
-  backdrop-filter: blur(20px);
+  background: linear-gradient(180deg, #ffffff 0%, #f8f8f8 100%);
   border-radius: var(--radius-xl);
   padding: 32px;
   min-height: 220px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow: var(--shadow-3d);
   transform-style: preserve-3d;
   transition:
@@ -1902,57 +1903,70 @@ footer.site-footer {
   .profile-hero { grid-template-columns: 1fr; }
 }
 
-/* Antigravity Wavy Aurora + Minimalistic Christmas Stars */
-.bg-waves {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 55vh;
+/* Pure White Background + Christmas Tree, Red Santa & Sparkling Meteors (no blue background) */
+:root {
+  --bg: #ffffff;
+}
+
+.bg-stage {
+  background: #ffffff !important;
+}
+
+.bg-tree {
+  position: fixed;
+  right: 28px;
+  bottom: 18px;
+  width: 190px;
+  height: auto;
   pointer-events: none;
-  opacity: 0.45;
+  z-index: 0;
 }
 
-.bg-waves .wave {
-  fill: rgba(95, 97, 237, 0.08);
-  animation: wave-drift 14s ease-in-out infinite alternate;
+.bg-santa {
+  position: fixed;
+  left: 28px;
+  top: 110px;
+  width: 130px;
+  height: auto;
+  pointer-events: none;
+  z-index: 0;
 }
 
-.bg-waves .wave-2 {
-  fill: rgba(0, 111, 255, 0.06);
-  animation-duration: 19s;
-  animation-direction: alternate-reverse;
-}
-
-@keyframes wave-drift {
-  0% { transform: translateX(-2%) translateY(0); }
-  100% { transform: translateX(2%) translateY(-12px); }
-}
-
-.bg-stars {
+.bg-meteors {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.bg-stars .star {
+.meteor {
   position: absolute;
-  width: 8px;
-  height: 8px;
-  background: radial-gradient(circle, rgba(95, 97, 237, 0.55) 0%, transparent 70%);
-  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
-  animation: star-twinkle 4.5s ease-in-out infinite;
+  width: 90px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(234, 179, 8, 0.85), rgba(220, 38, 38, 0.45), transparent);
+  border-radius: 999px;
+  transform: rotate(-35deg);
+  opacity: 0;
+  animation: meteor-shoot 7s ease-in-out infinite;
 }
 
-.bg-stars .star.gold {
-  width: 9px;
-  height: 9px;
-  background: radial-gradient(circle, rgba(234, 179, 8, 0.6) 0%, transparent 70%);
+.meteor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #eab308;
+  box-shadow: 0 0 10px rgba(234, 179, 8, 0.9);
 }
 
-@keyframes star-twinkle {
-  0%, 100% { opacity: 0.18; transform: scale(0.85); }
-  50% { opacity: 0.65; transform: scale(1.15); }
+@keyframes meteor-shoot {
+  0% { opacity: 0; transform: translate(0, 0) rotate(-35deg) scale(0.7); }
+  8% { opacity: 0.85; }
+  24% { opacity: 0; transform: translate(-220px, 155px) rotate(-35deg) scale(1); }
+  100% { opacity: 0; transform: translate(-220px, 155px) rotate(-35deg) scale(1); }
 }
 
 .brew-pill {
@@ -1962,12 +1976,11 @@ footer.site-footer {
   margin: 16px auto 0;
   padding: 8px 10px 8px 16px;
   border-radius: var(--radius-pill);
-  background: var(--glass);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(13, 13, 13, 0.12);
   font-family: var(--font-mono);
   font-size: 0.78rem;
-  color: var(--text);
+  color: #0d0d0d;
   box-shadow: 0 8px 24px rgba(13, 13, 13, 0.05);
 }
 
@@ -1980,79 +1993,4 @@ footer.site-footer {
   background: var(--accent);
   color: #fff;
   cursor: pointer;
-  transition: transform 0.15s ease, opacity 0.15s ease;
-}
-
-.brew-copy:hover { opacity: 0.92; transform: translateY(-1px); }
-
-/* Christmas Holiday Theme Accents */
-.bg-stage {
-  background:
-    radial-gradient(ellipse 70% 55% at 50% -10%, rgba(220, 38, 38, 0.08), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 85% 18%, rgba(22, 163, 74, 0.08), transparent 55%),
-    radial-gradient(ellipse 45% 35% at 12% 72%, rgba(234, 179, 8, 0.08), transparent 55%),
-    var(--bg);
-}
-
-.pill-holiday {
-  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 55%, #d97706 100%) !important;
-  color: #fff !important;
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.25);
-}
-
-.bg-snow {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.bg-snow .flake {
-  position: absolute;
-  top: -12px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 8px rgba(95, 97, 237, 0.25);
-  animation: snow-fall linear infinite;
-}
-
-.bg-snow .flake:nth-child(odd) {
-  width: 4px;
-  height: 4px;
-  opacity: 0.65;
-}
-
-@keyframes snow-fall {
-  0% {
-    transform: translateY(-10vh) translateX(0);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.8;
-  }
-  90% {
-    opacity: 0.7;
-  }
-  100% {
-    transform: translateY(108vh) translateX(28px);
-    opacity: 0;
-  }
-}
-
-/* Winter Night Liquid Glass Overrides */
-.card, .quote-card, .pricing-card, .faq-item, .step, .release-item, .nav-float, .mockup-window {
-  background: var(--glass) !important;
-  border-color: var(--glass-border) !important;
-  backdrop-filter: blur(22px);
-}
-.icon-chip {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-}
-.terminal {
-  background: rgba(5, 8, 18, 0.85) !important;
-  color: #e2e8f0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
 }
