@@ -55,15 +55,5 @@ struct ProxyToolbar: ToolbarContent {
             .glassEffect(.regular, in: .capsule)
             .help(appState.detailedCaptureStatus)
         }
-
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                Task { await appState.toggleProxy() }
-            } label: {
-                Label(appState.isRunning ? "Stop" : "Start", systemImage: appState.isRunning ? "stop.circle.fill" : "play.circle.fill")
-            }
-            .keyboardShortcut("r", modifiers: [.command, .shift])
-            .help(appState.isRunning ? "Stop capture" : "Start capture")
-        }
     }
 }

@@ -38,6 +38,11 @@ enum ResponseContentMode: String, CaseIterable, Identifiable {
 }
 
 struct SessionInspectorView: View {
+    enum SearchPane: Hashable {
+        case request
+        case response
+    }
+
     @Environment(AppState.self) private var appState
     let selectedSessionId: UUID?
     @State private var tab: InspectorTab = .content
@@ -45,6 +50,13 @@ struct SessionInspectorView: View {
     @State private var responseMode: ResponseContentMode = .json
     @State private var requestSearch: String = ""
     @State private var responseSearch: String = ""
+    @State private var isRequestSearchVisible = false
+    @State private var isResponseSearchVisible = false
+    @State private var requestMatchIndex = 0
+    @State private var responseMatchIndex = 0
+    @State private var activeSearchPane: SearchPane = .response
+    @FocusState private var focusedSearch: SearchPane?
+    @State private var keyMonitor: Any?
 
     private var session: ProxySession? {
         appState.sessions.session(id: selectedSessionId)
@@ -94,6 +106,54 @@ struct SessionInspectorView: View {
         .background(.background)
         .onAppear {
             resetInspectorState(for: session)
+            installKeyMonitor()
+        }
+        .onDisappear {
+            removeKeyMonitor()
+        }
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let isFind = (event.charactersIgnoringModifiers?.lowercased() == "f")
+                && (flags == .control || flags == .command)
+            if isFind, tab == .content {
+                Task { @MainActor in
+                    if activeSearchPane == .request {
+                        isRequestSearchVisible = true
+                        focusedSearch = .request
+                    } else {
+                        isResponseSearchVisible = true
+                        focusedSearch = .response
+                    }
+                }
+                return nil
+            }
+            if event.keyCode == 53, (isRequestSearchVisible || isResponseSearchVisible) { // Escape
+                Task { @MainActor in
+                    if focusedSearch == .request || (!isResponseSearchVisible && isRequestSearchVisible) {
+                        isRequestSearchVisible = false
+                        requestSearch = ""
+                        requestMatchIndex = 0
+                    } else {
+                        isResponseSearchVisible = false
+                        responseSearch = ""
+                        responseMatchIndex = 0
+                    }
+                    focusedSearch = nil
+                }
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
         }
     }
 
@@ -101,6 +161,10 @@ struct SessionInspectorView: View {
         tab = .content
         requestSearch = ""
         responseSearch = ""
+        isRequestSearchVisible = false
+        isResponseSearchVisible = false
+        requestMatchIndex = 0
+        responseMatchIndex = 0
         applySuggestedFormats(session)
     }
 
@@ -189,13 +253,30 @@ struct SessionInspectorView: View {
     }
 
     private func requestPane(_ s: ProxySession) -> some View {
-        VStack(spacing: 0) {
+        let totalMatches = requestMatchCount(for: s)
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Label("Request", systemImage: "arrow.up.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.blue)
 
                 Spacer()
+
+                Button {
+                    activeSearchPane = .request
+                    isRequestSearchVisible.toggle()
+                    if isRequestSearchVisible {
+                        focusedSearch = .request
+                    } else {
+                        requestSearch = ""
+                        requestMatchIndex = 0
+                    }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .help("Search request (⌃F / ⌘F)")
 
                 Picker("Request View", selection: $requestMode) {
                     ForEach(RequestContentMode.allCases) { mode in
@@ -210,25 +291,65 @@ struct SessionInspectorView: View {
             .padding(.vertical, 6)
             .background(.bar.opacity(0.6))
 
-            searchBar(text: $requestSearch, placeholder: "Search request…", matchCount: requestMatchCount(for: s))
+            if isRequestSearchVisible {
+                searchBar(
+                    text: $requestSearch,
+                    placeholder: "Search request (Enter for next)…",
+                    matchIndex: $requestMatchIndex,
+                    totalMatches: totalMatches,
+                    pane: .request
+                ) {
+                    isRequestSearchVisible = false
+                    requestSearch = ""
+                    requestMatchIndex = 0
+                }
+            }
             Divider()
 
-            ScrollView {
-                requestBodyContent(s)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    requestBodyContent(s)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: requestMatchIndex) { _, newIndex in
+                    if !requestSearch.isEmpty, totalMatches > 0 {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            proxy.scrollTo("req-match-\(newIndex)", anchor: .center)
+                        }
+                    }
+                }
             }
         }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { activeSearchPane = .request })
     }
 
     private func responsePane(_ s: ProxySession) -> some View {
-        VStack(spacing: 0) {
+        let totalMatches = responseMatchCount(for: s)
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Label("Response", systemImage: "arrow.down.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.green)
 
                 Spacer()
+
+                Button {
+                    activeSearchPane = .response
+                    isResponseSearchVisible.toggle()
+                    if isResponseSearchVisible {
+                        focusedSearch = .response
+                    } else {
+                        responseSearch = ""
+                        responseMatchIndex = 0
+                    }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .help("Search response (⌃F / ⌘F)")
 
                 Picker("Response View", selection: $responseMode) {
                     ForEach(ResponseContentMode.allCases) { mode in
@@ -243,15 +364,38 @@ struct SessionInspectorView: View {
             .padding(.vertical, 6)
             .background(.bar.opacity(0.6))
 
-            searchBar(text: $responseSearch, placeholder: "Search response…", matchCount: responseMatchCount(for: s))
+            if isResponseSearchVisible {
+                searchBar(
+                    text: $responseSearch,
+                    placeholder: "Search response (Enter for next)…",
+                    matchIndex: $responseMatchIndex,
+                    totalMatches: totalMatches,
+                    pane: .response
+                ) {
+                    isResponseSearchVisible = false
+                    responseSearch = ""
+                    responseMatchIndex = 0
+                }
+            }
             Divider()
 
-            ScrollView {
-                responseBodyContent(s)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    responseBodyContent(s)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: responseMatchIndex) { _, newIndex in
+                    if !responseSearch.isEmpty, totalMatches > 0 {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            proxy.scrollTo("res-match-\(newIndex)", anchor: .center)
+                        }
+                    }
+                }
             }
         }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { activeSearchPane = .response })
     }
 
     @ViewBuilder
@@ -275,7 +419,7 @@ struct SessionInspectorView: View {
                     .foregroundStyle(.secondary)
             } else {
                 let text = formattedRequestString(s)
-                highlightedMonoBlock(text, query: requestSearch)
+                highlightedMonoBlock(text, query: requestSearch, activeIndex: requestMatchIndex, idPrefix: "req-match")
             }
         }
     }
@@ -322,7 +466,7 @@ struct SessionInspectorView: View {
                         .frame(minHeight: 200, maxHeight: 340)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 } else if let body = s.responseBody, !body.isEmpty {
-                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch)
+                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch, activeIndex: responseMatchIndex, idPrefix: "res-match")
                 } else {
                     Text("(empty response body)")
                         .font(.caption)
@@ -330,7 +474,7 @@ struct SessionInspectorView: View {
                 }
             case .json, .jsonText, .text, .hex:
                 if let body = s.responseBody, !body.isEmpty {
-                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch)
+                    highlightedMonoBlock(formattedResponseString(s, body: body), query: responseSearch, activeIndex: responseMatchIndex, idPrefix: "res-match")
                 } else if s.responseStatus != nil {
                     Text("Response received with no body (status \(s.statusLabel)).")
                         .font(.caption)
@@ -378,7 +522,14 @@ struct SessionInspectorView: View {
         return appState.streamSafeMode ? JWTInspector.redactBodyText(raw) : raw
     }
 
-    private func searchBar(text: Binding<String>, placeholder: String, matchCount: Int) -> some View {
+    private func searchBar(
+        text: Binding<String>,
+        placeholder: String,
+        matchIndex: Binding<Int>,
+        totalMatches: Int,
+        pane: SearchPane,
+        onClose: @escaping () -> Void
+    ) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.caption2)
@@ -386,19 +537,45 @@ struct SessionInspectorView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.caption)
+                .focused($focusedSearch, equals: pane)
+                .onChange(of: text.wrappedValue) { _, _ in
+                    matchIndex.wrappedValue = 0
+                }
+                .onSubmit {
+                    guard totalMatches > 0 else { return }
+                    matchIndex.wrappedValue = (matchIndex.wrappedValue + 1) % totalMatches
+                }
             if !text.wrappedValue.isEmpty {
-                Text("\(matchCount) match\(matchCount == 1 ? "" : "es")")
+                Text(totalMatches > 0 ? "\(min(matchIndex.wrappedValue + 1, totalMatches)) / \(totalMatches)" : "0 / 0")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(matchCount > 0 ? .green : .secondary)
+                    .foregroundStyle(totalMatches > 0 ? .green : .secondary)
+
                 Button {
-                    text.wrappedValue = ""
+                    guard totalMatches > 0 else { return }
+                    matchIndex.wrappedValue = (matchIndex.wrappedValue - 1 + totalMatches) % totalMatches
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
+                    Image(systemName: "chevron.up")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .disabled(totalMatches == 0)
+
+                Button {
+                    guard totalMatches > 0 else { return }
+                    matchIndex.wrappedValue = (matchIndex.wrappedValue + 1) % totalMatches
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                }
+                .buttonStyle(.plain)
+                .disabled(totalMatches == 0)
             }
+            Button(action: onClose) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -476,21 +653,51 @@ struct SessionInspectorView: View {
         }
     }
 
-    private func highlightedMonoBlock(_ text: String, query: String) -> some View {
-        var attributed = AttributedString(text)
-        if !query.isEmpty {
-            var searchStart = attributed.startIndex
-            while searchStart < attributed.endIndex,
-                  let range = attributed[searchStart..<attributed.endIndex].range(of: query, options: .caseInsensitive) {
-                attributed[range].backgroundColor = .yellow.opacity(0.45)
-                attributed[range].foregroundColor = .primary
-                searchStart = range.upperBound
+    @ViewBuilder
+    private func highlightedMonoBlock(_ text: String, query: String, activeIndex: Int, idPrefix: String) -> some View {
+        if query.isEmpty {
+            monoBlock(text)
+        } else {
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            var runningMatchCount = 0
+            LazyVStack(alignment: .leading, spacing: 1) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    let lineMatches = countMatches(of: query, in: line)
+                    let startIdx = runningMatchCount
+                    let _ = (runningMatchCount += lineMatches)
+                    let attr = highlightedLine(line, query: query, startMatchIndex: startIdx, activeIndex: activeIndex)
+                    Text(attr)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(
+                            (startIdx..<(startIdx + lineMatches)).contains(activeIndex)
+                                ? "\(idPrefix)-\(activeIndex)"
+                                : "\(idPrefix)-line-\(startIdx)"
+                        )
+                }
             }
         }
-        return Text(attributed)
-            .font(.system(.footnote, design: .monospaced))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func highlightedLine(
+        _ line: String,
+        query: String,
+        startMatchIndex: Int,
+        activeIndex: Int
+    ) -> AttributedString {
+        var attributed = AttributedString(line)
+        var currentMatch = startMatchIndex
+        var searchStart = attributed.startIndex
+        while searchStart < attributed.endIndex,
+              let range = attributed[searchStart..<attributed.endIndex].range(of: query, options: .caseInsensitive) {
+            let isActive = currentMatch == activeIndex
+            attributed[range].backgroundColor = isActive ? .orange.opacity(0.75) : .yellow.opacity(0.35)
+            attributed[range].foregroundColor = .primary
+            currentMatch += 1
+            searchStart = range.upperBound
+        }
+        return attributed
     }
 
     // MARK: - Other Tabs

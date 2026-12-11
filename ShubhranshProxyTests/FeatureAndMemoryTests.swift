@@ -321,4 +321,98 @@ struct FeatureAndMemoryTests {
         #expect(BodyFormatting.parseQueryParams(from: decrypted.url).contains { $0.name == "token" && $0.value == "ok" })
         #expect(BodyFormatting.parseResponseCookies(from: decrypted.responseHeaders ?? "").contains { $0.name == "session" && $0.value == "abc123" })
     }
+
+    @Test func connectTunnelRelaysBytesWithoutDroppingEarlyUpstreamData() async throws {
+        let originPort = 19892
+        let proxyPort = 19893
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        defer { try? group.syncShutdownGracefully() }
+
+        final class EchoServerHandler: ChannelInboundHandler, @unchecked Sendable {
+            typealias InboundIn = ByteBuffer
+            typealias OutboundOut = ByteBuffer
+            func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+                var buf = unwrapInboundIn(data)
+                let text = buf.readString(length: buf.readableBytes) ?? ""
+                let reply = "ECHO:\(text)"
+                context.writeAndFlush(wrapOutboundOut(context.channel.allocator.buffer(string: reply)), promise: nil)
+            }
+        }
+
+        let originServer = try await ServerBootstrap(group: group)
+            .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+            .childChannelInitializer { ch in
+                ch.eventLoop.makeCompletedFuture {
+                    try ch.pipeline.syncOperations.addHandler(EchoServerHandler())
+                }
+            }
+            .bind(host: "127.0.0.1", port: originPort)
+            .get()
+        defer { try? originServer.close().wait() }
+
+        let service = HTTPProxyService()
+        try await service.start(
+            configuration: HTTPProxyConfiguration(listenHost: "127.0.0.1", listenPort: proxyPort),
+            callbacks: .noop
+        )
+        try await Task.sleep(for: .milliseconds(100))
+
+        final class TunnelClientHandler: ChannelInboundHandler, @unchecked Sendable {
+            typealias InboundIn = ByteBuffer
+            typealias OutboundOut = ByteBuffer
+            private let originPort: Int
+            private let onEcho: @Sendable (String) -> Void
+            private var phase = 0
+            private var received = ""
+
+            init(originPort: Int, onEcho: @escaping @Sendable (String) -> Void) {
+                self.originPort = originPort
+                self.onEcho = onEcho
+            }
+
+            func channelActive(context: ChannelHandlerContext) {
+                let req = "CONNECT 127.0.0.1:\(originPort) HTTP/1.1\r\nHost: 127.0.0.1:\(originPort)\r\n\r\n"
+                context.writeAndFlush(wrapOutboundOut(context.channel.allocator.buffer(string: req)), promise: nil)
+            }
+
+            func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+                var buf = unwrapInboundIn(data)
+                let text = buf.readString(length: buf.readableBytes) ?? ""
+                if phase == 0, text.contains("200") {
+                    phase = 1
+                    context.writeAndFlush(wrapOutboundOut(context.channel.allocator.buffer(string: "HELLO_TUNNEL")), promise: nil)
+                } else if phase == 1 {
+                    received += text
+                    if received.contains("ECHO:HELLO_TUNNEL") {
+                        let out = received
+                        context.close(promise: nil)
+                        onEcho(out)
+                    }
+                }
+            }
+        }
+
+        let echoed: String = try await withCheckedThrowingContinuation { cont in
+            var resumed = false
+            let lock = NSLock()
+            @Sendable func finish(_ val: String) {
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return }
+                resumed = true
+                cont.resume(returning: val)
+            }
+            let _ = ClientBootstrap(group: group)
+                .channelInitializer { ch in
+                    ch.eventLoop.makeCompletedFuture {
+                        try ch.pipeline.syncOperations.addHandler(TunnelClientHandler(originPort: originPort) { finish($0) })
+                    }
+                }
+                .connect(host: "127.0.0.1", port: proxyPort)
+            group.next().scheduleTask(in: .seconds(4)) { finish("TIMEOUT") }
+        }
+
+        await service.stop()
+        #expect(echoed.contains("ECHO:HELLO_TUNNEL"))
+    }
 }
