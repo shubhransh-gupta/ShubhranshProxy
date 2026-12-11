@@ -23,19 +23,45 @@ enum BodyDisplayFormat: String, CaseIterable, Identifiable {
 
 enum BodyFormatting {
     static func trimmedForJSONProbe(_ data: Data) -> Data {
-        var d = data
-        while let b = d.first, b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D {
-            d.removeFirst()
+        var idx = data.startIndex
+        let end = data.endIndex
+        while idx < end {
+            let b = data[idx]
+            if b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D {
+                idx = data.index(after: idx)
+            } else {
+                break
+            }
         }
-        if d.count >= 3, d[0] == 0xEF, d[1] == 0xBB, d[2] == 0xBF {
-            d.removeSubrange(0..<3)
+        if data.distance(from: idx, to: end) >= 3,
+           data[idx] == 0xEF,
+           data[data.index(after: idx)] == 0xBB,
+           data[data.index(idx, offsetBy: 2)] == 0xBF {
+            idx = data.index(idx, offsetBy: 3)
         }
-        return d
+        return data[idx..<end]
     }
 
     static func looksLikeJSON(_ data: Data) -> Bool {
-        let d = trimmedForJSONProbe(data)
-        guard let c = d.first else { return false }
+        let probe = data.prefix(512)
+        var idx = probe.startIndex
+        let end = probe.endIndex
+        while idx < end {
+            let b = probe[idx]
+            if b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D {
+                idx = probe.index(after: idx)
+            } else {
+                break
+            }
+        }
+        if probe.distance(from: idx, to: end) >= 3,
+           probe[idx] == 0xEF,
+           probe[probe.index(after: idx)] == 0xBB,
+           probe[probe.index(idx, offsetBy: 2)] == 0xBF {
+            idx = probe.index(idx, offsetBy: 3)
+        }
+        guard idx < end else { return false }
+        let c = probe[idx]
         return c == UInt8(ascii: "{") || c == UInt8(ascii: "[")
     }
 
@@ -104,12 +130,63 @@ enum BodyFormatting {
 
     static func looksLikeHTML(_ data: Data, mime: String?) -> Bool {
         if let mime, mime.contains("html") { return true }
-        let prefix = utf8Text(data).trimmingCharacters(in: .whitespacesAndNewlines).prefix(256).lowercased()
+        let slice = data.prefix(512)
+        let prefix = String(decoding: slice, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return prefix.contains("<!doctype html") || prefix.contains("<html")
     }
 
     static func hexDump(_ data: Data, maxBytes: Int = 4096) -> String {
         let slice = data.prefix(maxBytes)
         return slice.map { String(format: "%02X", $0) }.joined(separator: " ")
+    }
+
+    static func rawJSONText(_ data: Data, maxBytes: Int = maxInspectorBytes) -> String {
+        guard !data.isEmpty else { return "" }
+        if looksLikeGzip(data) { return displayText(data, maxBytes: maxBytes) }
+        let slice = Data(data.prefix(maxBytes))
+        var text = String(decoding: slice, as: UTF8.self)
+        if data.count > maxBytes {
+            text += "\n\n… truncated (\(data.count) bytes total) …"
+        }
+        return text
+    }
+
+    static func parseQueryParams(from urlString: String) -> [(name: String, value: String)] {
+        guard let comps = URLComponents(string: urlString), let items = comps.queryItems else { return [] }
+        return items.map { ($0.name, $0.value ?? "") }
+    }
+
+    static func parseHeaderPairs(from headerBlock: String) -> [(name: String, value: String)] {
+        headerBlock
+            .split(separator: "\r\n")
+            .dropFirst() // request/status line
+            .compactMap { line -> (String, String)? in
+                guard !line.isEmpty, let colon = line.firstIndex(of: ":") else { return nil }
+                let name = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
+                let val = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+                return (name, val)
+            }
+    }
+
+    static func parseRequestCookies(from headerBlock: String) -> [(name: String, value: String)] {
+        parseHeaderPairs(from: headerBlock)
+            .filter { $0.name.caseInsensitiveCompare("Cookie") == .orderedSame }
+            .flatMap { pair in
+                pair.value.split(separator: ";").compactMap { part -> (String, String)? in
+                    let trimmed = part.trimmingCharacters(in: .whitespaces)
+                    guard let eq = trimmed.firstIndex(of: "=") else { return nil }
+                    return (String(trimmed[..<eq]), String(trimmed[trimmed.index(after: eq)...]))
+                }
+            }
+    }
+
+    static func parseResponseCookies(from headerBlock: String) -> [(name: String, value: String)] {
+        parseHeaderPairs(from: headerBlock)
+            .filter { $0.name.caseInsensitiveCompare("Set-Cookie") == .orderedSame }
+            .compactMap { pair -> (String, String)? in
+                let firstPart = pair.value.split(separator: ";", maxSplits: 1).first.map(String.init) ?? pair.value
+                guard let eq = firstPart.firstIndex(of: "=") else { return ("Set-Cookie", pair.value) }
+                return (String(firstPart[..<eq]), String(firstPart[firstPart.index(after: eq)...]))
+            }
     }
 }

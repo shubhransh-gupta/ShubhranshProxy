@@ -66,9 +66,21 @@ struct SessionTableView: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(HARExporter.exportCURL(session: session), forType: .string)
         }
+        Button("Copy Swift URLSession") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(HARExporter.exportSwiftURLSession(session: session), forType: .string)
+        }
+        Button("Copy fetch() JS") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(HARExporter.exportFetchJS(session: session), forType: .string)
+        }
         Button("Copy URL") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(session.url, forType: .string)
+        }
+        Divider()
+        Button("Stub as Instant Mock (Map Local)") {
+            appState.stubAsMapLocal(for: session)
         }
         Divider()
         if !appState.tls.sslSettings.interceptAllHosts {

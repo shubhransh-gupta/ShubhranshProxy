@@ -46,11 +46,21 @@ struct CaptureWorkspaceView: View {
             ProxySettingsSheet(appState: state)
                 .frame(minWidth: 420, minHeight: 320)
         }
+        .background {
+            AntigravityBackdropView(
+                showWaves: state.wavyBackdropEnabled,
+                showChristmasStars: state.christmasStarsEnabled
+            )
+        }
         .onChange(of: state.activeCaptureView) { _, newView in
             if newView == .favorites {
                 appState.prepareFavoritesView()
             }
         }
+    }
+
+    private var hasEndpointSelection: Bool {
+        appState.selectedEndpointKey != nil || appState.selectedURLFilter != nil
     }
 
     private var requestListAndInspector: some View {
@@ -60,25 +70,32 @@ struct CaptureWorkspaceView: View {
             if appState.showFavoritesOnly {
                 favoritesFilterBanner
             }
-            contentFilterBar
-            Divider()
-            sessionFilterBar
-            Divider()
 
-            ZStack {
-                SessionTableView()
-                    .layoutPriority(1)
+            if hasEndpointSelection,
+               let activeId = appState.sessions.selectedSessionId ?? appState.sessionsForTable.first?.id {
+                SessionInspectorView(selectedSessionId: activeId)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                contentFilterBar
+                Divider()
+                sessionFilterBar
+                Divider()
 
-                if appState.sessionsForTable.isEmpty {
-                    favoritesEmptyState
+                ZStack {
+                    SessionTableView()
+                        .layoutPriority(1)
+
+                    if appState.sessionsForTable.isEmpty {
+                        favoritesEmptyState
+                    }
                 }
-            }
 
-            inspectorSplitter
+                inspectorSplitter
 
-            if isInspectorExpanded {
-                SessionInspectorView(selectedSessionId: appState.sessions.selectedSessionId)
-                    .frame(height: inspectorHeight)
+                if isInspectorExpanded {
+                    SessionInspectorView(selectedSessionId: appState.sessions.selectedSessionId)
+                        .frame(height: inspectorHeight)
+                }
             }
         }
     }
@@ -122,20 +139,6 @@ struct CaptureWorkspaceView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Color.orange.opacity(0.15))
-        } else if appState.hiddenSessionCount > 0 {
-            HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .foregroundStyle(.orange)
-                Text("\(appState.hiddenSessionCount) request\(appState.hiddenSessionCount == 1 ? "" : "s") hidden by sidebar or table filters.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear filters") { appState.clearTrafficFilters() }
-                    .font(.caption)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Color.orange.opacity(0.1))
         } else if appState.isRunning,
                   appState.rawVisibleSessionCount == 0,
                   !appState.tls.sslSettings.interceptAllHosts,
@@ -319,31 +322,50 @@ struct CaptureWorkspaceView: View {
     }
 
     private func workspaceTitleBar(activeView: Binding<CaptureView>) -> some View {
-        HStack(spacing: 12) {
-            Picker("View", selection: activeView) {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 ForEach(CaptureView.allCases) { view in
-                    Label(view.rawValue, systemImage: view.systemImage).tag(view)
+                    let isSelected = activeView.wrappedValue == view
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            activeView.wrappedValue = view
+                        }
+                    } label: {
+                        Label(view.rawValue, systemImage: view.systemImage)
+                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 400)
-
-            if appState.isRunning {
-                HStack(spacing: 6) {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                    Text(appState.compactCaptureStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .help(appState.detailedCaptureStatus)
-                }
-            }
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
 
             Spacer()
 
-            Text("\(appState.sessionsForTable.count) requests")
-                .font(.caption.monospacedDigit())
+            if let lanIP = appState.deviceProxyAddresses.first {
+                Label("\(lanIP):\(String(appState.listenPort))", systemImage: "wifi")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary.opacity(0.45), in: Capsule())
+                    .help("Wi-Fi proxy address for iPhone & Android")
+            }
+
+            Label("\(appState.sessionsForTable.count)", systemImage: "arrow.up.arrow.down")
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.quaternary.opacity(0.45), in: Capsule())
+                .help("\(appState.sessionsForTable.count) captured requests")
 
             Button {
                 showProxySettings = true
@@ -351,6 +373,7 @@ struct CaptureWorkspaceView: View {
                 Label("Proxy settings", systemImage: "gearshape")
             }
             .labelStyle(.iconOnly)
+            .help("Proxy settings")
 
             Button(action: toggleInspectorExpanded) {
                 Label(
@@ -362,7 +385,7 @@ struct CaptureWorkspaceView: View {
             .help(isInspectorExpanded ? "Collapse inspector panel" : "Expand inspector panel")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(.bar)
     }
 

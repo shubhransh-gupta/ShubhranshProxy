@@ -28,10 +28,20 @@ enum HTTPSMITMConnector {
         return try NIOSSLContext(configuration: tlsConfig)
     }
 
-    static func makeClientSSLContext() throws -> NIOSSLContext {
+    private static let sharedClientSSLContext: NIOSSLContext? = {
         var tlsConfig = TLSConfiguration.makeClientConfiguration()
         tlsConfig.certificateVerification = .none
         // Origin must speak HTTP/1.1 — we forward raw HTTP/1.1 bytes after TLS (not HTTP/2 frames).
+        tlsConfig.applicationProtocols = ["http/1.1"]
+        return try? NIOSSLContext(configuration: tlsConfig)
+    }()
+
+    static func makeClientSSLContext() throws -> NIOSSLContext {
+        if let shared = sharedClientSSLContext {
+            return shared
+        }
+        var tlsConfig = TLSConfiguration.makeClientConfiguration()
+        tlsConfig.certificateVerification = .none
         tlsConfig.applicationProtocols = ["http/1.1"]
         return try NIOSSLContext(configuration: tlsConfig)
     }

@@ -6,6 +6,7 @@
 
 import Crypto
 import Foundation
+import Network
 import Security
 import SwiftASN1
 import X509
@@ -93,9 +94,19 @@ enum CertificateAuthority {
         }
 
         let now = Date()
+        let sanEntry: GeneralName = {
+            let trimmedHost = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            if let v4 = IPv4Address(trimmedHost) {
+                return .ipAddress(ASN1OctetString(contentBytes: ArraySlice(v4.rawValue)))
+            }
+            if let v6 = IPv6Address(trimmedHost) {
+                return .ipAddress(ASN1OctetString(contentBytes: ArraySlice(v6.rawValue)))
+            }
+            return .dnsName(host)
+        }()
         let extensions = try Certificate.Extensions {
             BasicConstraints.notCertificateAuthority
-            SubjectAlternativeNames([.dnsName(host)])
+            SubjectAlternativeNames([sanEntry])
             try ExtendedKeyUsage([.serverAuth, .clientAuth])
         }
 

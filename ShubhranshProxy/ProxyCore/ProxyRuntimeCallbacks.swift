@@ -152,6 +152,8 @@ struct ProxyRuntimeCallbacks: Sendable {
     var shouldBreakRequest: @Sendable (String) -> Bool
     var shouldBreakResponse: @Sendable (String) -> Bool
     var awaitBreakpoint: @Sendable (PendingBreakpoint) -> BreakpointDecision
+    /// Root CA DER bytes for the built-in mobile onboarding portal (`http://shubhransh.proxy/ssl`).
+    var rootCACertificateDER: @Sendable () -> Data? = { nil }
 
     static let noop = ProxyRuntimeCallbacks(
         onHTTPExchange: { _ in },

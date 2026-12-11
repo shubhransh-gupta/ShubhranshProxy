@@ -15,36 +15,43 @@ struct CaptureControlStrip: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                startStopButton
-
-                Divider().frame(height: 18)
-
-                recordToggle
-                sslToggle
-
-                Divider().frame(height: 18)
-
-                Button("Clear", systemImage: "trash") {
-                    appState.clearSessions()
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    startStopButton
+                    recordToggle
+                    sslToggle
                 }
-                .help("Clear session list (⌘⇧K)")
-                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
 
-                Button("Setup", systemImage: "questionmark.circle") {
-                    showSetup = true
+                HStack(spacing: 6) {
+                    Button("Clear", systemImage: "trash") {
+                        appState.clearSessions()
+                    }
+                    .help("Clear session list (⌘⇧K)")
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+
+                    Button("Setup", systemImage: "iphone.and.arrow.forward") {
+                        showSetup = true
+                    }
+                    .help("Setup guide for Mac, iPhone, Android & Simulators")
+
+                    Button {
+                        appState.presentMappingTools()
+                    } label: {
+                        Label("Map", systemImage: "arrow.triangle.swap")
+                    }
+                    .help(appState.mappedRuleCount > 0 ? "\(appState.mappedRuleCount) mapped rules" : "Map Local & Map Remote")
+
+                    exportMenu
+                    toolsMenu
                 }
-                .help("Setup guide for Mac + iPhone")
-
-                Button {
-                    appState.presentMappingTools()
-                } label: {
-                    Label("Map", systemImage: "arrow.triangle.swap")
-                }
-                .help(appState.mappedRuleCount > 0 ? "\(appState.mappedRuleCount) mapped rules" : "Map Local & Map Remote")
-
-                exportMenu
-                toolsMenu
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
             }
             .buttonStyle(.borderless)
             .labelStyle(.titleAndIcon)
@@ -129,6 +136,15 @@ struct CaptureControlStrip: View {
             Divider()
             Button("Diff sessions…") { appState.activeCaptureView = .tools }
             Button("Import HAR (replace)…") { appState.importHAR(replace: true) }
+            Divider()
+            Toggle("Stream-Safe Privacy Mode", isOn: Binding(
+                get: { appState.streamSafeMode },
+                set: { appState.streamSafeMode = $0 }
+            ))
+            Toggle("Festive Christmas Backdrop", isOn: Binding(
+                get: { appState.christmasStarsEnabled },
+                set: { appState.christmasStarsEnabled = $0 }
+            ))
         }
     }
 }
