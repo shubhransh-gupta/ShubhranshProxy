@@ -318,16 +318,27 @@ struct SessionInspectorView: View {
             }
             Divider()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    requestBodyContent(s)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onChange(of: requestMatchIndex) { _, newIndex in
-                    if !requestSearch.isEmpty, totalMatches > 0 {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            proxy.scrollTo("req-match-\(newIndex)", anchor: .center)
+            if requestUsesCodeEditor(s) {
+                CodeFoldingTextView(
+                    text: formattedRequestString(s),
+                    isJSON: requestMode == .json || requestMode == .jsonText,
+                    searchQuery: requestSearch,
+                    activeMatchIndex: requestMatchIndex,
+                    onActivatePane: { activeSearchPane = .request }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        requestBodyContent(s)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .onChange(of: requestMatchIndex) { _, newIndex in
+                        if !requestSearch.isEmpty, totalMatches > 0 {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                proxy.scrollTo("req-match-\(newIndex)", anchor: .center)
+                            }
                         }
                     }
                 }
@@ -394,16 +405,27 @@ struct SessionInspectorView: View {
             }
             Divider()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    responseBodyContent(s)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onChange(of: responseMatchIndex) { _, newIndex in
-                    if !responseSearch.isEmpty, totalMatches > 0 {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            proxy.scrollTo("res-match-\(newIndex)", anchor: .center)
+            if let body = s.responseBody, responseUsesCodeEditor(s, body: body) {
+                CodeFoldingTextView(
+                    text: formattedResponseString(s, body: body),
+                    isJSON: responseMode == .json || responseMode == .jsonText,
+                    searchQuery: responseSearch,
+                    activeMatchIndex: responseMatchIndex,
+                    onActivatePane: { activeSearchPane = .response }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        responseBodyContent(s)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .onChange(of: responseMatchIndex) { _, newIndex in
+                        if !responseSearch.isEmpty, totalMatches > 0 {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                proxy.scrollTo("res-match-\(newIndex)", anchor: .center)
+                            }
                         }
                     }
                 }
@@ -414,6 +436,28 @@ struct SessionInspectorView: View {
             if hovering { activeSearchPane = .response }
         }
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in activeSearchPane = .response })
+    }
+
+    private func requestUsesCodeEditor(_ s: ProxySession) -> Bool {
+        guard !s.requestBody.isEmpty else { return false }
+        switch requestMode {
+        case .json, .jsonText, .text, .hex:
+            return true
+        case .queryParams, .headers, .cookies:
+            return false
+        }
+    }
+
+    private func responseUsesCodeEditor(_ s: ProxySession, body: Data) -> Bool {
+        guard s.errorMessage == nil, !s.isCONNECT, !body.isEmpty else { return false }
+        switch responseMode {
+        case .json, .jsonText, .text, .hex:
+            return true
+        case .preview:
+            return !BodyFormatting.looksLikeHTML(body, mime: s.mimeType)
+        case .headers, .cookies:
+            return false
+        }
     }
 
     @ViewBuilder
