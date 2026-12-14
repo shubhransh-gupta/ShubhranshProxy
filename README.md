@@ -1,8 +1,10 @@
 # ShubhranshProxy
 
-Native macOS HTTP(S) debugging proxy (Charles / Proxyman style). Capture traffic from **this Mac** and from **iPhone / Android** on the same Wi‑Fi.
+Native macOS &amp; Windows HTTP(S) debugging proxy (Charles / Proxyman style). Capture traffic from **this Mac / Windows PC** and from **iPhone / Android** on the same Wi‑Fi.
 
 **Website & Downloads:** [shubhransh-proxy.vercel.app](https://shubhransh-proxy.vercel.app)
+
+> **Windows Support (`windows/`):** Run `ShubhranshProxy-Windows-amd64.exe` (or `ShubhranshProxy-Windows-arm64.exe`) from [GitHub Releases](https://github.com/shubhransh-gupta/ShubhranshProxy/releases/latest) or build from `windows/` with `go build ./cmd/shubhransh-proxy`. Includes WinINET system proxy routing, `certutil` Root CA trust, HTTP/HTTPS MITM decryption, JSON folding, and `Ctrl+F` search.
 
 ---
 
