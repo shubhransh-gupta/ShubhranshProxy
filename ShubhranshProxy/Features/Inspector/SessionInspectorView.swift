@@ -301,7 +301,8 @@ struct SessionInspectorView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(.bar.opacity(0.6))
+            .background(Color(nsColor: .windowBackgroundColor))
+            .zIndex(1)
 
             if isRequestSearchVisible {
                 searchBar(
@@ -327,6 +328,7 @@ struct SessionInspectorView: View {
                     onActivatePane: { activeSearchPane = .request }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -388,7 +390,8 @@ struct SessionInspectorView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(.bar.opacity(0.6))
+            .background(Color(nsColor: .windowBackgroundColor))
+            .zIndex(1)
 
             if isResponseSearchVisible {
                 searchBar(
@@ -414,6 +417,7 @@ struct SessionInspectorView: View {
                     onActivatePane: { activeSearchPane = .response }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -641,7 +645,8 @@ struct SessionInspectorView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        .background(Color(nsColor: .controlBackgroundColor))
+        .zIndex(1)
     }
 
     private func requestMatchCount(for s: ProxySession) -> Int {
