@@ -13,6 +13,7 @@ final class TLSManager {
     private static let sslProxyingEnabledKey = "ShubhranshProxy.sslProxyingEnabled"
     private static let selectiveDecryptMigrationKey = "ShubhranshProxy.ssl.selectiveDecryptMigration.v1"
     private static let remoteDeviceDecryptMigrationKey = "ShubhranshProxy.ssl.remoteDeviceDecryptMigration.v1"
+    private static let selectiveOptInOnlyMigrationKey = "ShubhranshProxy.ssl.selectiveOptInOnlyMigration.v1"
     private static let requireTrustMigrationKey = "ShubhranshProxy.ssl.requireTrustMigration.v1"
 
     var sslProxyingEnabled = false
@@ -47,7 +48,7 @@ final class TLSManager {
             sslProxyingEnabled = UserDefaults.standard.bool(forKey: Self.sslProxyingEnabledKey)
         }
         applySelectiveDecryptMigrationIfNeeded()
-        applyRemoteDeviceDecryptMigrationIfNeeded()
+        applySelectiveOptInOnlyMigrationIfNeeded()
     }
 
     private func applyTrustedDecryptMigrationIfNeeded() {
@@ -59,10 +60,11 @@ final class TLSManager {
         UserDefaults.standard.set(true, forKey: Self.requireTrustMigrationKey)
     }
 
-    private func applyRemoteDeviceDecryptMigrationIfNeeded() {
-        guard !UserDefaults.standard.bool(forKey: Self.remoteDeviceDecryptMigrationKey) else { return }
-        sslSettings.interceptRemoteDevices = true
-        UserDefaults.standard.set(true, forKey: Self.remoteDeviceDecryptMigrationKey)
+    private func applySelectiveOptInOnlyMigrationIfNeeded() {
+        guard !UserDefaults.standard.bool(forKey: Self.selectiveOptInOnlyMigrationKey) else { return }
+        sslSettings.interceptAllHosts = false
+        sslSettings.interceptRemoteDevices = false
+        UserDefaults.standard.set(true, forKey: Self.selectiveOptInOnlyMigrationKey)
         persistSettings()
     }
 

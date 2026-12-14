@@ -514,6 +514,17 @@ struct SessionInspectorView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                } else {
+                    HStack(spacing: 8) {
+                        Label("SSL Decryption enabled for \(s.host) — new requests will be decrypted", systemImage: "checkmark.shield.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                        Button("Disable") {
+                            appState.removeDecryptHost(s.host)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
                 }
             }
         } else {
