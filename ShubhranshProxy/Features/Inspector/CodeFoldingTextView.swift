@@ -27,6 +27,10 @@ struct CodeFoldingTextView: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
+        scrollView.wantsLayer = true
+        scrollView.layer?.masksToBounds = true
+        scrollView.contentView.wantsLayer = true
+        scrollView.contentView.clipsToBounds = true
 
         let textView = InteractiveCodeTextView()
         textView.minSize = NSSize(width: 0, height: 0)
@@ -50,6 +54,8 @@ struct CodeFoldingTextView: NSViewRepresentable {
         gutter.clientView = textView
         gutter.coordinator = context.coordinator
         gutter.ruleThickness = 52
+        gutter.wantsLayer = true
+        gutter.clipsToBounds = true
 
         scrollView.verticalRulerView = gutter
         scrollView.hasVerticalRuler = true
@@ -445,6 +451,10 @@ final class InteractiveCodeTextView: NSTextView {
               let lm = layoutManager,
               let tc = textContainer else { return }
 
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+
         let origin = textContainerOrigin
         let storageLen = (string as NSString).length
 
@@ -534,6 +544,10 @@ final class CodeFoldGutterView: NSRulerView {
               let tv = clientView as? NSTextView,
               let lm = tv.layoutManager,
               let tc = tv.textContainer else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: bounds).addClip()
+        defer { NSGraphicsContext.restoreGraphicsState() }
 
         // Subtle gutter background & right divider
         NSColor.controlBackgroundColor.withAlphaComponent(0.35).setFill()

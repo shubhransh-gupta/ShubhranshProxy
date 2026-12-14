@@ -12,7 +12,7 @@ struct SSLProxySettings: Sendable, Equatable, Codable {
     /// When true, decrypt all HTTPS hosts except `excludedHosts`.
     var interceptAllHosts = false
     /// When true, decrypt all HTTPS from iPhone/Android (non-loopback clients) even if not in `includedHosts`.
-    var interceptRemoteDevices = true
+    var interceptRemoteDevices = false
     /// Used when `interceptAllHosts` is false — only these hosts are decrypted on Mac.
     var includedHosts: [String] = []
     /// Never decrypt these hosts (e.g. banking, Apple ID).
@@ -28,7 +28,7 @@ struct SSLProxySettings: Sendable, Equatable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
         interceptAllHosts = try container.decodeIfPresent(Bool.self, forKey: .interceptAllHosts) ?? false
-        interceptRemoteDevices = try container.decodeIfPresent(Bool.self, forKey: .interceptRemoteDevices) ?? true
+        interceptRemoteDevices = try container.decodeIfPresent(Bool.self, forKey: .interceptRemoteDevices) ?? false
         includedHosts = try container.decodeIfPresent([String].self, forKey: .includedHosts) ?? []
         excludedHosts = try container.decodeIfPresent([String].self, forKey: .excludedHosts) ?? []
     }
