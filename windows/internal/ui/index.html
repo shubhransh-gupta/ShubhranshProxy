@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ShubhranshProxy — Windows</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #161922;
+      --panel2: #1c202b;
+      --border: rgba(255,255,255,0.09);
+      --text: #eef1f7;
+      --muted: #8b93a7;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --mono: "Cascadia Code", "Consolas", "SF Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: "Segoe UI", -apple-system, sans-serif; font-size: 13px; overflow: hidden; }
+    .app { display: flex; flex-direction: column; height: 100vh; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
+      border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      font-family: var(--mono); font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    button {
+      background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    button:hover { background: rgba(255,255,255,0.14); }
+    button.primary { background: var(--accent); border-color: transparent; }
+    button.danger { background: var(--red); border-color: transparent; }
+    .main { display: grid; grid-template-columns: 220px 1fr 1.15fr; flex: 1; min-height: 0; }
+    .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+    .sidebar-head { padding: 10px 12px; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+    .domain-list { overflow-y: auto; flex: 1; padding: 6px; }
+    .domain-item {
+      padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--text);
+    }
+    .domain-item:hover { background: rgba(255,255,255,0.06); }
+    .domain-item.active { background: rgba(59,130,246,0.22); color: #93c5fd; }
+    .sessions { display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; }
+    .filter-bar { padding: 8px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; }
+    .filter-bar input {
+      flex: 1; background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px; outline: none;
+    }
+    .table-wrap { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; padding: 6px 8px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); }
+    td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    tr.row { cursor: pointer; }
+    tr.row:hover { background: rgba(255,255,255,0.04); }
+    tr.row.active { background: rgba(59,130,246,0.2); }
+    .badge { padding: 2px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700; }
+    .ok { color: var(--green); }
+    .err { color: var(--red); }
+    .inspector { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+    .split { display: grid; grid-template-rows: 1fr 1fr; flex: 1; min-height: 0; }
+    .pane { display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--border); }
+    .pane-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 10px; background: var(--panel2); border-bottom: 1px solid var(--border);
+    }
+    .search-bar {
+      display: none; align-items: center; gap: 6px; padding: 5px 10px;
+      background: rgba(255,255,255,0.04); border-bottom: 1px solid var(--border);
+    }
+    .search-bar.open { display: flex; }
+    .search-bar input {
+      flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 5px; padding: 4px 8px; font-size: 12px; outline: none;
+    }
+    .code-wrap { flex: 1; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; padding: 6px 0; }
+    .code-line { display: flex; align-items: flex-start; padding: 0 10px 0 0; min-height: 19px; }
+    .code-line:hover { background: rgba(255,255,255,0.03); }
+    .gutter {
+      width: 52px; flex-shrink: 0; display: flex; justify-content: flex-end; align-items: center; gap: 4px;
+      padding-right: 6px; color: var(--muted); user-select: none; font-size: 11px;
+    }
+    .fold-btn { cursor: pointer; width: 14px; text-align: center; color: #93c5fd; font-weight: 700; }
+    .code-text { white-space: pre-wrap; word-break: break-word; flex: 1; }
+    .fold-pill {
+      display: inline-block; padding: 0 6px; border-radius: 4px; cursor: pointer;
+      background: rgba(59,130,246,0.22); color: #93c5fd; font-weight: 700;
+    }
+    .br-match { background: rgba(245,158,11,0.45); border-radius: 3px; outline: 1px solid var(--amber); }
+    .scope-active { border-left: 2px solid var(--accent); padding-left: 4px; margin-left: -6px; }
+    .hit { background: rgba(245,158,11,0.3); border-radius: 2px; }
+    .hit.cur { background: rgba(249,115,22,0.75); color: #fff; }
+    .toast { position: fixed; bottom: 14px; right: 14px; background: var(--panel2); border: 1px solid var(--border); padding: 8px 12px; border-radius: 8px; display: none; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">ShubhranshProxy <span style="color:var(--muted);font-weight:500;">Windows v3.10.0</span></div>
+    <div class="pill">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusAddr">:8888</span>
+      <span id="sslBadge" style="color:var(--green);">SSL Opt-In</span>
+    </div>
+    <div class="actions">
+      <button id="toggleBtn" class="primary">Start</button>
+      <button id="caBtn">Trust Root CA</button>
+      <button id="harBtn">Export HAR</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="sidebar-head">Domains</div>
+      <div id="domains" class="domain-list"></div>
+    </aside>
+
+    <section class="sessions">
+      <div class="filter-bar">
+        <input id="urlFilter" placeholder="Filter URL or host..." />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Host / Path</th><th>Status</th><th>Time</th></tr></thead>
+          <tbody id="sessionRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="inspector">
+      <div class="split">
+        <div class="pane" id="reqPane">
+          <div class="pane-head">
+            <strong style="color:#60a5fa;">Request</strong>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="curlBtn">Copy cURL</button>
+              <button id="reqSearchBtn">Search (Ctrl+F)</button>
+            </div>
+          </div>
+          <div id="reqSearchBar" class="search-bar">
+            <input id="reqSearchInput" placeholder="Search request (Enter for next)..." />
+            <span id="reqSearchCount" style="color:var(--muted);font-size:11px;">0/0</span>
+          </div>
+          <div id="reqCode" class="code-wrap"></div>
+        </div>
+
+        <div class="pane" id="resPane" style="border-bottom:none;">
+          <div class="pane-head">
+            <strong style="color:#4ade80;">Response</strong>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="decryptBtn" style="display:none;">Decrypt HTTPS</button>
+              <button id="resSearchBtn">Search (Ctrl+F)</button>
+            </div>
+          </div>
+          <div id="resSearchBar" class="search-bar">
+            <input id="resSearchInput" placeholder="Search response (Enter for next)..." />
+            <span id="resSearchCount" style="color:var(--muted);font-size:11px;">0/0</span>
+          </div>
+          <div id="resCode" class="code-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+let state = { running: false, sessions: [], selectedId: null, domain: '', activePane: 'res' };
+let paneData = {
+  req: { text: '', folded: new Set(), activePair: null, query: '', matchIdx: 0 },
+  res: { text: '', folded: new Set(), activePair: null, query: '', matchIdx: 0 }
+};
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 2600);
+}
+
+function prettyJSON(raw) {
+  if (!raw) return '';
+  try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; }
+}
+
+function parsePairs(text) {
+  const stack = [], pairs = [];
+  let inStr = false, esc = false, line = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') { line++; esc = false; continue; }
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{' || ch === '[' || ch === '(') stack.push({ ch, idx: i, line });
+    else if (ch === '}' || ch === ']' || ch === ')') {
+      const want = ch === '}' ? '{' : ch === ']' ? '[' : '(';
+      for (let k = stack.length - 1; k >= 0; k--) {
+        if (stack[k].ch === want) {
+          const open = stack[k];
+          stack.splice(k);
+          pairs.push({ id: pairs.length, openLine: open.line, closeLine: line, openChar: open.ch, closeChar: ch });
+          break;
+        }
+      }
+    }
+  }
+  return pairs;
+}
+
+function renderCodePane(key, containerId) {
+  const container = document.getElementById(containerId);
+  const pd = paneData[key];
+  const raw = pd.text || '(empty)';
+  const lines = raw.split('\n');
+  const pairs = parsePairs(raw);
+  const openLineMap = new Map();
+  for (const p of pairs) {
+    if (p.closeLine > p.openLine && !openLineMap.has(p.openLine)) openLineMap.set(p.openLine, p);
+  }
+
+  let skipUntilLine = -1;
+  let html = '';
+  let matchCounter = 0;
+  const q = pd.query;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (i <= skipUntilLine) continue;
+    const p = openLineMap.get(i);
+    const isFolded = p && pd.folded.has(p.id);
+    const inActiveScope = pd.activePair && i >= pd.activePair.openLine && i <= pd.activePair.closeLine;
+
+    let lineText = lines[i];
+    if (isFolded) {
+      skipUntilLine = p.closeLine;
+    }
+
+    let escaped = lineText.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      escaped = escaped.replace(re, (m) => {
+        const cls = matchCounter === pd.matchIdx ? 'hit cur' : 'hit';
+        matchCounter++;
+        return `<mark class="${cls}">${m}</mark>`;
+      });
+    }
+    if (pd.activePair && (i === pd.activePair.openLine || i === pd.activePair.closeLine)) {
+      escaped = escaped.replace(/([{}[\]()])/g, '<span class="br-match">$1</span>');
+    }
+
+    const foldBtn = p ? `<span class="fold-btn" data-pane="${key}" data-pid="${p.id}">${isFolded ? '▸' : '▾'}</span>` : `<span style="width:14px;"></span>`;
+    const pill = isFolded ? ` <span class="fold-pill" data-pane="${key}" data-pid="${p.id}">${p.openChar} … ${p.closeChar}</span>` : '';
+    const scopeCls = inActiveScope ? 'scope-active' : '';
+
+    html += `<div class="code-line" data-pane="${key}" data-line="${i}"><div class="gutter"><span>${i+1}</span>${foldBtn}</div><div class="code-text ${scopeCls}">${escaped}${pill}</div></div>`;
+  }
+  container.innerHTML = html;
+
+  container.querySelectorAll('.fold-btn, .fold-pill').forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const pid = Number(el.dataset.pid);
+      if (pd.folded.has(pid)) pd.folded.delete(pid); else pd.folded.add(pid);
+      renderCodePane(key, containerId);
+    };
+  });
+  container.querySelectorAll('.code-line').forEach(el => {
+    el.onclick = () => {
+      state.activePane = key;
+      const lineNum = Number(el.dataset.line);
+      const match = pairs.find(p => p.openLine === lineNum || p.closeLine === lineNum) || null;
+      pd.activePair = match;
+      renderCodePane(key, containerId);
+    };
+  });
+
+  if (q) {
+    const countEl = document.getElementById(key + 'SearchCount');
+    countEl.textContent = matchCounter ? `${Math.min(pd.matchIdx + 1, matchCounter)}/${matchCounter}` : '0/0';
+    const cur = container.querySelector('mark.cur');
+    if (cur) cur.scrollIntoView({ block: 'center' });
+  }
+}
+
+async function refresh() {
+  const [stRes, sesRes] = await Promise.all([fetch('/api/status'), fetch('/api/sessions')]);
+  const st = await stRes.json();
+  const list = await sesRes.json();
+  state.running = st.running;
+  state.sessions = list || [];
+
+  document.getElementById('statusDot').className = 'dot' + (st.running ? ' on' : '');
+  document.getElementById('statusAddr').textContent = st.addr || ':8888';
+  const btn = document.getElementById('toggleBtn');
+  btn.textContent = st.running ? 'Stop' : 'Start';
+  btn.className = st.running ? 'danger' : 'primary';
+
+  const domains = new Map();
+  for (const s of state.sessions) domains.set(s.host, (domains.get(s.host) || 0) + 1);
+  const domEl = document.getElementById('domains');
+  let dHtml = `<div class="domain-item ${state.domain===''?'active':''}" data-host=""><span>All Hosts</span><span>${state.sessions.length}</span></div>`;
+  for (const [h, c] of domains) dHtml += `<div class="domain-item ${state.domain===h?'active':''}" data-host="${h}"><span>${h}</span><span>${c}</span></div>`;
+  domEl.innerHTML = dHtml;
+  domEl.querySelectorAll('.domain-item').forEach(el => el.onclick = () => { state.domain = el.dataset.host; refresh(); });
+
+  const q = document.getElementById('urlFilter').value.toLowerCase();
+  const filtered = state.sessions.filter(s => (!state.domain || s.host === state.domain) && (!q || s.url.toLowerCase().includes(q)));
+  const tbody = document.getElementById('sessionRows');
+  tbody.innerHTML = filtered.slice().reverse().map(s => `
+    <tr class="row ${state.selectedId===s.id?'active':''}" data-id="${s.id}">
+      <td><span class="badge">${s.method}</span></td>
+      <td title="${s.url}">${s.host}${s.path}</td>
+      <td class="${s.status>=400?'err':'ok'}">${s.status || '-'}</td>
+      <td>${s.durationMs}ms</td>
+    </tr>`).join('');
+  tbody.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => selectSession(Number(tr.dataset.id)));
+}
+
+function selectSession(id) {
+  state.selectedId = id;
+  const s = state.sessions.find(x => x.id === id);
+  if (!s) return;
+  paneData.req = { text: prettyJSON(s.requestBody), folded: new Set(), activePair: null, query: paneData.req.query, matchIdx: 0 };
+  paneData.res = { text: prettyJSON(s.responseBody), folded: new Set(), activePair: null, query: paneData.res.query, matchIdx: 0 };
+  document.getElementById('decryptBtn').style.display = (s.isConnect && !s.sslDecrypted) ? 'inline-block' : 'none';
+  document.getElementById('decryptBtn').onclick = async () => {
+    await fetch('/api/decrypt', { method: 'POST', body: JSON.stringify({ host: s.host }) });
+    toast('SSL Decryption enabled for ' + s.host);
+  };
+  renderCodePane('req', 'reqCode');
+  renderCodePane('res', 'resCode');
+  refresh();
+}
+
+document.getElementById('toggleBtn').onclick = async () => {
+  await fetch(state.running ? '/api/stop' : '/api/start', { method: 'POST' });
+  refresh();
+};
+document.getElementById('clearBtn').onclick = async () => { await fetch('/api/clear', { method: 'POST' }); state.selectedId = null; refresh(); };
+document.getElementById('caBtn').onclick = async () => {
+  const r = await fetch('/api/trust-ca', { method: 'POST' });
+  const j = await r.json();
+  toast(j.message || 'Root CA ready');
+};
+document.getElementById('harBtn').onclick = () => window.location.href = '/api/export/har';
+document.getElementById('curlBtn').onclick = async () => {
+  if (!state.selectedId) return;
+  const r = await fetch('/api/export/curl?id=' + state.selectedId);
+  const txt = await r.text();
+  await navigator.clipboard.writeText(txt);
+  toast('Copied cURL to clipboard');
+};
+document.getElementById('urlFilter').oninput = refresh;
+document.getElementById('reqPane').onmouseenter = () => state.activePane = 'req';
+document.getElementById('resPane').onmouseenter = () => state.activePane = 'res';
+
+['req','res'].forEach(k => {
+  document.getElementById(k + 'SearchBtn').onclick = () => {
+    const bar = document.getElementById(k + 'SearchBar');
+    bar.classList.toggle('open');
+    if (bar.classList.contains('open')) document.getElementById(k + 'SearchInput').focus();
+  };
+  const inp = document.getElementById(k + 'SearchInput');
+  inp.oninput = () => { paneData[k].query = inp.value; paneData[k].matchIdx = 0; renderCodePane(k, k + 'Code'); };
+  inp.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const total = document.getElementById(k + 'Code').querySelectorAll('mark').length;
+      if (total > 0) { paneData[k].matchIdx = (paneData[k].matchIdx + 1) % total; renderCodePane(k, k + 'Code'); }
+    }
+  };
+});
+
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    const k = state.activePane || 'res';
+    document.getElementById(k + 'SearchBar').classList.add('open');
+    document.getElementById(k + 'SearchInput').focus();
+  }
+});
+
+setInterval(refresh, 1500);
+refresh();
+</script>
+</body>
+</html>
