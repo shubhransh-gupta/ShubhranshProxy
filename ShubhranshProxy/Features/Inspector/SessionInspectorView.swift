@@ -13,6 +13,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case headers = "Headers"
     case jwt = "JWT X-Ray"
     case aiStream = "AI Stream"
+    case waterfall = "Waterfall"
     var id: String { rawValue }
 }
 
@@ -794,6 +795,73 @@ struct SessionInspectorView: View {
             jwtTab(s)
         case .aiStream:
             aiStreamTab(s)
+        case .waterfall:
+            waterfallTab(s)
+        }
+    }
+
+    @ViewBuilder
+    private func waterfallTab(_ s: ProxySession) -> some View {
+        let report = FlowWaterfallAnalyzer.analyzeBurst(around: s, in: appState.sessions.sessions)
+        if report.entries.isEmpty {
+            ContentUnavailableView(
+                "No Waterfall Burst",
+                systemImage: "chart.bar.xaxis",
+                description: Text("Select an HTTP/HTTPS request to visualize its 3s action burst and critical-path bottleneck.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            let total = max(1.0, report.totalWallClockMs)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Screen Burst Waterfall (\(report.entries.count) requests)", systemImage: "chart.bar.xaxis")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Text(String(format: "Critical Path: %.0f ms", report.totalWallClockMs))
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+
+                ForEach(report.entries) { entry in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(entry.method)
+                                .font(.caption2.monospaced().weight(.bold))
+                            Text(entry.label)
+                                .font(.caption.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            if entry.isCriticalPathBottleneck {
+                                Text("Bottleneck")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Color.red.opacity(0.18), in: Capsule())
+                                    .foregroundStyle(.red)
+                            }
+                            Text(String(format: "+%.0fms · %.0fms", entry.offsetMs, entry.durationMs))
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        GeometryReader { geo in
+                            let w = max(1.0, geo.size.width)
+                            let startX = CGFloat(entry.offsetMs / total) * w
+                            let barW = max(4.0, CGFloat(entry.durationMs / total) * w)
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color.secondary.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(entry.isCriticalPathBottleneck ? Color.red.opacity(0.8) : Color.accentColor.opacity(0.75))
+                                    .frame(width: min(barW, max(4.0, w - startX)))
+                                    .offset(x: min(startX, max(0, w - 4.0)))
+                            }
+                        }
+                        .frame(height: 8)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
         }
     }
 
