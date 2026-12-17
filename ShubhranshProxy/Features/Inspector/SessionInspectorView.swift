@@ -891,6 +891,22 @@ struct SessionInspectorView: View {
             if s.wasMappedLocal { Label("Map Local", systemImage: "doc.on.doc").foregroundStyle(.orange) }
             if s.wasMappedRemote { Label("Map Remote", systemImage: "arrow.triangle.swap").foregroundStyle(.blue) }
 
+            let perfFindings = PerformanceDoctor.analyze(session: s, allSessions: appState.sessions.sessions)
+            if !perfFindings.isEmpty {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Performance Doctor (\(perfFindings.count))", systemImage: "stethoscope")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                    ForEach(perfFindings) { f in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.title).font(.caption.weight(.semibold))
+                            Text(f.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
             if let drift = SchemaDriftDetector.compare(current: s, against: appState.sessions.sessions) {
                 Divider().padding(.vertical, 4)
                 VStack(alignment: .leading, spacing: 6) {
