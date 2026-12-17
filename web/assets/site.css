@@ -1994,3 +1994,61 @@ footer.site-footer {
   color: #fff;
   cursor: pointer;
 }
+
+@keyframes newBadgePulse {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45);
+  }
+  50% {
+    transform: translateY(-1px) scale(1.04);
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+  }
+}
+
+@keyframes newBadgeShimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.badge-new-animated {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(120deg, #dc2626, #f97316, #16a34a, #dc2626);
+  background-size: 240% 240%;
+  animation: newBadgeShimmer 3.2s ease infinite, newBadgePulse 2.2s ease-in-out infinite;
+}
+
+.btn-download-new {
+  position: relative;
+  overflow: visible;
+}
+
+.btn-download-new::after {
+  content: "NEW";
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  line-height: 1.25;
+  color: #fff;
+  background: linear-gradient(120deg, #dc2626, #f97316, #16a34a, #dc2626);
+  background-size: 240% 240%;
+  border: 1.5px solid #fff;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.3);
+  animation: newBadgeShimmer 3.2s ease infinite, newBadgePulse 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
