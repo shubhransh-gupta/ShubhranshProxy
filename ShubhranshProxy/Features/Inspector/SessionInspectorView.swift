@@ -907,6 +907,28 @@ struct SessionInspectorView: View {
                 }
             }
 
+            let leakFindings = SecretLeakScanner.scan(session: s)
+            if !leakFindings.isEmpty {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Privacy & Secret Audit (\(leakFindings.count))", systemImage: "lock.trianglebadge.exclamationmark.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                    ForEach(leakFindings) { item in
+                        HStack(spacing: 8) {
+                            Text(item.severity.rawValue)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(item.severity == .critical ? .red : .orange)
+                            Text(item.category)
+                                .font(.caption.weight(.semibold))
+                            Text("\(item.location): \(item.maskedPreview)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
             if let drift = SchemaDriftDetector.compare(current: s, against: appState.sessions.sessions) {
                 Divider().padding(.vertical, 4)
                 VStack(alignment: .leading, spacing: 6) {
