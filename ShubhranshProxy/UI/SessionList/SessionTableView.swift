@@ -82,6 +82,11 @@ struct SessionTableView: View {
         Button("Stub as Instant Mock (Map Local)") {
             appState.stubAsMapLocal(for: session)
         }
+        if !session.isCONNECT {
+            Button("Test Race Condition (Fire 5× Concurrently)") {
+                appState.runRaceConditionTest(for: session)
+            }
+        }
         Divider()
         if !appState.tls.sslSettings.interceptAllHosts {
             if appState.isDecryptEnabled(for: session.host) {
