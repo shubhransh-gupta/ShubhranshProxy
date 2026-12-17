@@ -804,6 +804,30 @@ struct SessionInspectorView: View {
             if s.wasDecryptedHTTPS { Label("HTTPS (decrypted)", systemImage: "lock.open.fill").foregroundStyle(.green) }
             if s.wasMappedLocal { Label("Map Local", systemImage: "doc.on.doc").foregroundStyle(.orange) }
             if s.wasMappedRemote { Label("Map Remote", systemImage: "arrow.triangle.swap").foregroundStyle(.blue) }
+
+            if let drift = SchemaDriftDetector.compare(current: s, against: appState.sessions.sessions) {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: drift.hasBreakingChanges ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                            .foregroundStyle(drift.hasBreakingChanges ? .red : .green)
+                        Text(drift.items.isEmpty ? "Schema Drift: Matches baseline" : "Schema Drift (\(drift.items.count) changes)")
+                            .font(.caption.weight(.semibold))
+                    }
+                    ForEach(drift.items) { item in
+                        HStack(spacing: 8) {
+                            Text(item.kind)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(item.severity == .breaking ? .red : .blue)
+                            Text(item.path)
+                                .font(.caption.monospaced())
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
         }
         .font(.callout)
     }
