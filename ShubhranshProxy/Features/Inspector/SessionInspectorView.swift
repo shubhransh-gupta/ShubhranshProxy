@@ -12,6 +12,8 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case summary = "Summary"
     case headers = "Headers"
     case jwt = "JWT X-Ray"
+    case aiStream = "AI Stream"
+    case waterfall = "Waterfall"
     var id: String { rawValue }
 }
 
@@ -791,6 +793,158 @@ struct SessionInspectorView: View {
             headersTab(s)
         case .jwt:
             jwtTab(s)
+        case .aiStream:
+            aiStreamTab(s)
+        case .waterfall:
+            waterfallTab(s)
+        }
+    }
+
+    @ViewBuilder
+    private func waterfallTab(_ s: ProxySession) -> some View {
+        let report = FlowWaterfallAnalyzer.analyzeBurst(around: s, in: appState.sessions.sessions)
+        if report.entries.isEmpty {
+            ContentUnavailableView(
+                "No Waterfall Burst",
+                systemImage: "chart.bar.xaxis",
+                description: Text("Select an HTTP/HTTPS request to visualize its 3s action burst and critical-path bottleneck.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            let total = max(1.0, report.totalWallClockMs)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Screen Burst Waterfall (\(report.entries.count) requests)", systemImage: "chart.bar.xaxis")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Text(String(format: "Critical Path: %.0f ms", report.totalWallClockMs))
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+
+                ForEach(report.entries) { entry in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(entry.method)
+                                .font(.caption2.monospaced().weight(.bold))
+                            Text(entry.label)
+                                .font(.caption.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            if entry.isCriticalPathBottleneck {
+                                Text("Bottleneck")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Color.red.opacity(0.18), in: Capsule())
+                                    .foregroundStyle(.red)
+                            }
+                            Text(String(format: "+%.0fms · %.0fms", entry.offsetMs, entry.durationMs))
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        GeometryReader { geo in
+                            let w = max(1.0, geo.size.width)
+                            let startX = CGFloat(entry.offsetMs / total) * w
+                            let barW = max(4.0, CGFloat(entry.durationMs / total) * w)
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color.secondary.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(entry.isCriticalPathBottleneck ? Color.red.opacity(0.8) : Color.accentColor.opacity(0.75))
+                                    .frame(width: min(barW, max(4.0, w - startX)))
+                                    .offset(x: min(startX, max(0, w - 4.0)))
+                            }
+                        }
+                        .frame(height: 8)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func aiStreamTab(_ s: ProxySession) -> some View {
+        let summary = SSEStreamInspector.parse(
+            body: s.responseBody ?? Data(),
+            mimeType: s.mimeType,
+            durationMs: s.durationMs
+        )
+        if !summary.isSSE {
+            ContentUnavailableView(
+                "Not an SSE / LLM Stream",
+                systemImage: "waveform.path.ecg",
+                description: Text("Select a text/event-stream response (OpenAI, Anthropic, Gemini, or custom SSE) to view reassembled tokens and throughput metrics.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    if let provider = summary.provider {
+                        Text(provider)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    }
+                    if let model = summary.model {
+                        Text(model)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(summary.events.count) events")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let tps = summary.tokensPerSecond {
+                        Text(String(format: "%.1f tok/s", tps))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                    if let total = summary.totalTokens {
+                        Text("\(total) tokens")
+                            .font(.caption.monospaced())
+                    }
+                    if let cost = summary.estimatedCostUSD {
+                        Text(String(format: "$%.5f", cost))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                if !summary.assembledText.isEmpty {
+                    HStack {
+                        Text("Reassembled Output").font(.caption.weight(.semibold))
+                        Spacer()
+                        Button("Copy Output") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(summary.assembledText, forType: .string)
+                        }
+                        .controlSize(.small)
+                    }
+                    monoBlock(summary.assembledText)
+                }
+
+                DisclosureGroup("Raw SSE Events (\(summary.events.count))") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(summary.events) { ev in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("#\(ev.id + 1) \(ev.eventType ?? "message")")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(ev.data)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                            Divider()
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.caption.weight(.semibold))
+            }
         }
     }
 
@@ -804,6 +958,68 @@ struct SessionInspectorView: View {
             if s.wasDecryptedHTTPS { Label("HTTPS (decrypted)", systemImage: "lock.open.fill").foregroundStyle(.green) }
             if s.wasMappedLocal { Label("Map Local", systemImage: "doc.on.doc").foregroundStyle(.orange) }
             if s.wasMappedRemote { Label("Map Remote", systemImage: "arrow.triangle.swap").foregroundStyle(.blue) }
+
+            let perfFindings = PerformanceDoctor.analyze(session: s, allSessions: appState.sessions.sessions)
+            if !perfFindings.isEmpty {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Performance Doctor (\(perfFindings.count))", systemImage: "stethoscope")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                    ForEach(perfFindings) { f in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.title).font(.caption.weight(.semibold))
+                            Text(f.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            let leakFindings = SecretLeakScanner.scan(session: s)
+            if !leakFindings.isEmpty {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Privacy & Secret Audit (\(leakFindings.count))", systemImage: "lock.trianglebadge.exclamationmark.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                    ForEach(leakFindings) { item in
+                        HStack(spacing: 8) {
+                            Text(item.severity.rawValue)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(item.severity == .critical ? .red : .orange)
+                            Text(item.category)
+                                .font(.caption.weight(.semibold))
+                            Text("\(item.location): \(item.maskedPreview)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            if let drift = SchemaDriftDetector.compare(current: s, against: appState.sessions.sessions) {
+                Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: drift.hasBreakingChanges ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                            .foregroundStyle(drift.hasBreakingChanges ? .red : .green)
+                        Text(drift.items.isEmpty ? "Schema Drift: Matches baseline" : "Schema Drift (\(drift.items.count) changes)")
+                            .font(.caption.weight(.semibold))
+                    }
+                    ForEach(drift.items) { item in
+                        HStack(spacing: 8) {
+                            Text(item.kind)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(item.severity == .breaking ? .red : .blue)
+                            Text(item.path)
+                                .font(.caption.monospaced())
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
         }
         .font(.callout)
     }
@@ -827,6 +1043,30 @@ struct SessionInspectorView: View {
     @ViewBuilder
     private func jwtTab(_ s: ProxySession) -> some View {
         let jwts = JWTInspector.extractJWTs(from: s)
+        if let diag = AuthTokenWatchdog.diagnose(session: s, allSessions: appState.sessions.sessions), !appState.streamSafeMode {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Auth Watchdog (HTTP \(s.responseStatus ?? 401))", systemImage: "exclamationmark.shield.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.red)
+                Text(diag.reason)
+                    .font(.callout)
+                if let fresh = diag.latestFreshToken {
+                    HStack(spacing: 8) {
+                        Button("Copy cURL with Latest Fresh Token") {
+                            let cmd = AuthTokenWatchdog.replayedCURL(for: s, freshToken: fresh)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(cmd, forType: .string)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        }
+
         if appState.streamSafeMode {
             Label("Stream-Safe Mode is active — JWT payloads are hidden while screen sharing.", systemImage: "eye.slash.fill")
                 .font(.callout)
