@@ -2030,14 +2030,21 @@ footer.site-footer {
 
 .btn-download-new {
   position: relative;
-  overflow: visible;
+  overflow: visible !important;
 }
 
-.btn-download-new::after {
+.btn-download-new::after,
+.btn-primary.btn-download-new::after,
+.nav-float .btn-primary.btn-download-new::after {
   content: "NEW";
   position: absolute;
   top: -8px;
   right: -8px;
+  bottom: auto;
+  left: auto;
+  width: auto;
+  height: auto;
+  inset: -8px -8px auto auto;
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   font-size: 0.62rem;
@@ -2049,6 +2056,13 @@ footer.site-footer {
   background-size: 240% 240%;
   border: 1.5px solid #fff;
   box-shadow: 0 3px 10px rgba(220, 38, 38, 0.3);
+  transform: none;
+  z-index: 3;
   animation: newBadgeShimmer 3.2s ease infinite, newBadgePulse 2.2s ease-in-out infinite;
   pointer-events: none;
+}
+
+.btn-primary.btn-download-new:hover::after,
+.nav-float .btn-primary.btn-download-new:hover::after {
+  animation: newBadgeShimmer 3.2s ease infinite, newBadgePulse 2.2s ease-in-out infinite;
 }
