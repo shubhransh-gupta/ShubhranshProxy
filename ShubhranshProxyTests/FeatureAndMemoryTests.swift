@@ -12,6 +12,32 @@ import Testing
 @testable import ShubhranshProxy
 
 struct FeatureAndMemoryTests {
+    @Test @MainActor func sessionStoreEvictsOldestDataWhenProcessMemoryExceeds80MB() {
+        let store = SessionStore()
+        store.processMemoryLimitBytes = 10_000_000_000
+        for i in 0..<150 {
+            let snap = HTTPExchangeSnapshot(
+                id: UUID(),
+                startedAt: 1_700_000_000 + TimeInterval(i),
+                method: "GET",
+                url: "https://api.example.com/item/\(i)",
+                host: "api.example.com",
+                responseStatus: 200,
+                requestHeaders: "GET /item/\(i) HTTP/1.1",
+                requestBody: Data(),
+                responseBody: Data(repeating: 0x41, count: 1024)
+            )
+            store.ingest(snap)
+        }
+        #expect(store.sessions.count == 150)
+
+        // Simulate process footprint exceeding 80 MB
+        store.processMemoryLimitBytes = 80 * 1024 * 1024
+        store.enforceMemoryBudget(simulatedProcessBytes: 90 * 1024 * 1024)
+        #expect(store.sessions.count < 150)
+        #expect(store.sessions.last?.responseBody == nil)
+    }
+
     @Test func jwtInspectorDecodesAndDetectsClaims() {
         // {"alg":"HS256","typ":"JWT"}.{"sub":"user_123","iss":"shubhransh.proxy","exp":4102444800}.sig
         let header = Data("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".utf8).base64EncodedString()

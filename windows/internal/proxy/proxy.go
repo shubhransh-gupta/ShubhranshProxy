@@ -513,7 +513,7 @@ func ExportHAR(sessions []Session) ([]byte, error) {
 			"version": "1.2",
 			"creator": map[string]string{
 				"name":    "ShubhranshProxy Windows",
-				"version": "3.13.0",
+				"version": "3.14.0",
 			},
 			"entries": entries,
 		},
