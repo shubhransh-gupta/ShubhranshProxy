@@ -106,6 +106,7 @@ struct CaptureControlStrip: View {
         Menu("Export", systemImage: "square.and.arrow.up") {
             Button("JSON session") { appState.exportSession() }
             Button("HAR file") { appState.exportHAR() }
+            Button("Shareable Bug Report (.html)…") { appState.exportShareableHTMLReport() }
             Button("Import HAR…") { appState.importHAR(replace: false) }
             Divider()
             Button("Root CA (.cer)…") {
