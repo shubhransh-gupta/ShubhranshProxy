@@ -12,6 +12,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case summary = "Summary"
     case headers = "Headers"
     case jwt = "JWT X-Ray"
+    case aiStream = "AI Stream"
     var id: String { rawValue }
 }
 
@@ -791,6 +792,91 @@ struct SessionInspectorView: View {
             headersTab(s)
         case .jwt:
             jwtTab(s)
+        case .aiStream:
+            aiStreamTab(s)
+        }
+    }
+
+    @ViewBuilder
+    private func aiStreamTab(_ s: ProxySession) -> some View {
+        let summary = SSEStreamInspector.parse(
+            body: s.responseBody ?? Data(),
+            mimeType: s.mimeType,
+            durationMs: s.durationMs
+        )
+        if !summary.isSSE {
+            ContentUnavailableView(
+                "Not an SSE / LLM Stream",
+                systemImage: "waveform.path.ecg",
+                description: Text("Select a text/event-stream response (OpenAI, Anthropic, Gemini, or custom SSE) to view reassembled tokens and throughput metrics.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    if let provider = summary.provider {
+                        Text(provider)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    }
+                    if let model = summary.model {
+                        Text(model)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(summary.events.count) events")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let tps = summary.tokensPerSecond {
+                        Text(String(format: "%.1f tok/s", tps))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                    if let total = summary.totalTokens {
+                        Text("\(total) tokens")
+                            .font(.caption.monospaced())
+                    }
+                    if let cost = summary.estimatedCostUSD {
+                        Text(String(format: "$%.5f", cost))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                if !summary.assembledText.isEmpty {
+                    HStack {
+                        Text("Reassembled Output").font(.caption.weight(.semibold))
+                        Spacer()
+                        Button("Copy Output") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(summary.assembledText, forType: .string)
+                        }
+                        .controlSize(.small)
+                    }
+                    monoBlock(summary.assembledText)
+                }
+
+                DisclosureGroup("Raw SSE Events (\(summary.events.count))") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(summary.events) { ev in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("#\(ev.id + 1) \(ev.eventType ?? "message")")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(ev.data)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                            Divider()
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.caption.weight(.semibold))
+            }
         }
     }
 
