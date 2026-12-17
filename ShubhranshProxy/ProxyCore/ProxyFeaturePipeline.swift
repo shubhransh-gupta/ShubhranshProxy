@@ -35,6 +35,36 @@ enum ProxyFeaturePipeline {
         var port = ctx.port
         var wasMappedRemote = false
 
+        if let chaosCode = cb.throttleSettings().shouldInjectChaosFailure() {
+            let chaos = ThrottleSnapshot.chaosFailureHTTPResponse(statusCode: chaosCode, url: ctx.fullURL)
+            ctx.clientChannel.writeAndFlush(ctx.clientChannel.allocator.buffer(bytes: chaos)).whenComplete { _ in
+                if !ctx.wasDecryptedHTTPS {
+                    ctx.clientChannel.close(promise: nil)
+                }
+            }
+            let parsed = try? HTTPResponseParser.parse(raw: chaos)
+            cb.onHTTPExchange(
+                ExchangeSnapshotFactory.httpExchange(
+                    id: ctx.exchangeID,
+                    startedAt: ctx.startedAt,
+                    request: ctx.request,
+                    fullURL: ctx.fullURL,
+                    host: ctx.host,
+                    responseStatus: chaosCode,
+                    responseHeaders: parsed?.headerBlock,
+                    responseBody: parsed?.body,
+                    errorMessage: "Chaos preset injected HTTP \(chaosCode)",
+                    wasMappedLocal: false,
+                    responseByteCount: chaos.count,
+                    wasDecryptedHTTPS: ctx.wasDecryptedHTTPS,
+                    clientAppName: ctx.clientAppName,
+                    clientIPAddress: ctx.clientIPAddress
+                )
+            )
+            ctx.onFinished?()
+            return
+        }
+
         if BlockListEngine.shouldBlock(url: fullURL, host: host, settings: cb.blockListSettings()) {
             let blocked = BlockListEngine.blockedResponseHTML(for: ctx.fullURL)
             ctx.clientChannel.writeAndFlush(ctx.clientChannel.allocator.buffer(bytes: blocked)).whenComplete { _ in
