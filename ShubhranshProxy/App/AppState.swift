@@ -948,6 +948,11 @@ final class AppState {
         }
     }
 
+    func exportShareableHTMLReport() {
+        let html = HTMLReportExporter.exportHTML(sessions: sessions.sessions, redactSensitive: true)
+        ExportHelpers.saveHTML(Data(html.utf8), defaultName: "ShubhranshProxy-Report.html")
+    }
+
     func importHAR(replace: Bool) {
         ExportHelpers.pickHAR { data in
             guard let data else { return }

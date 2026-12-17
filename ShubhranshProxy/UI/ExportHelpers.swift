@@ -88,6 +88,14 @@ enum ExportHelpers {
     }
 
     @MainActor
+    static func saveHTML(_ data: Data, defaultName: String) {
+        let panel = makeSavePanel(defaultName: defaultName, contentTypes: [.html])
+        presentSave(panel) { url in
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    @MainActor
     static func pickJSON(completion: @escaping (Data?) -> Void) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
