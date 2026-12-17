@@ -5,12 +5,28 @@
 //  Created by Shubhransh Gupta
 //
 
+import Darwin
 import Foundation
 import Observation
 
 private let maxInMemorySessions = 3_000
 private let maxStoredBodyBytes = 512 * 1024
-private let maxTotalBodyBytes = 80 * 1024 * 1024
+private let maxTotalBodyBytes = 32 * 1024 * 1024
+private let hardProcessMemoryLimitBytes: UInt64 = 80 * 1024 * 1024
+
+enum ProcessMemoryMonitor {
+    static func currentFootprintBytes() -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return 0 }
+        return info.phys_footprint
+    }
+}
 private let mapLocalRulesKey = "ShubhranshProxy.mapLocalRules"
 private let mapRemoteRulesKey = "ShubhranshProxy.mapRemoteRules"
 
@@ -27,6 +43,7 @@ final class SessionStore {
     var searchText: String = ""
     var selectedSessionId: UUID?
     var isRecording = true
+    var processMemoryLimitBytes: UInt64 = hardProcessMemoryLimitBytes
 
     private var database: SessionDatabase?
 
@@ -131,7 +148,7 @@ final class SessionStore {
         onSessionsChanged?()
     }
 
-    private func enforceMemoryBudget() {
+    func enforceMemoryBudget(simulatedProcessBytes: UInt64? = nil) {
         if sessions.count > maxInMemorySessions {
             sessions.removeLast(sessions.count - maxInMemorySessions)
         }
@@ -139,9 +156,12 @@ final class SessionStore {
         for s in sessions {
             totalBody += s.requestBody.count + (s.responseBody?.count ?? 0)
         }
-        if totalBody > maxTotalBodyBytes {
-            // Evict bodies from oldest sessions first while preserving URL/method/status/headers metadata.
-            for idx in sessions.indices.reversed() where totalBody > maxTotalBodyBytes {
+        let processBytes = simulatedProcessBytes ?? ProcessMemoryMonitor.currentFootprintBytes()
+        let overProcessLimit = processBytes > processMemoryLimitBytes
+
+        if totalBody > maxTotalBodyBytes || overProcessLimit {
+            // Evict bodies from oldest sessions first while preserving recent metadata.
+            for idx in sessions.indices.reversed() where totalBody > maxTotalBodyBytes || overProcessLimit {
                 let reqCount = sessions[idx].requestBody.count
                 let resCount = sessions[idx].responseBody?.count ?? 0
                 if reqCount > 0 || resCount > 0 {
@@ -149,7 +169,14 @@ final class SessionStore {
                     sessions[idx].requestBody = Data()
                     sessions[idx].responseBody = nil
                 }
+                if !overProcessLimit && totalBody <= maxTotalBodyBytes { break }
             }
+        }
+
+        // If process memory is still over 80 MB, delete oldest sessions (keeping the most recent 100).
+        if overProcessLimit && sessions.count > 100 {
+            let removeCount = min(sessions.count - 100, max(50, sessions.count / 4))
+            sessions.removeLast(removeCount)
         }
     }
 
