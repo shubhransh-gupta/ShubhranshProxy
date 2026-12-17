@@ -827,6 +827,30 @@ struct SessionInspectorView: View {
     @ViewBuilder
     private func jwtTab(_ s: ProxySession) -> some View {
         let jwts = JWTInspector.extractJWTs(from: s)
+        if let diag = AuthTokenWatchdog.diagnose(session: s, allSessions: appState.sessions.sessions), !appState.streamSafeMode {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Auth Watchdog (HTTP \(s.responseStatus ?? 401))", systemImage: "exclamationmark.shield.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.red)
+                Text(diag.reason)
+                    .font(.callout)
+                if let fresh = diag.latestFreshToken {
+                    HStack(spacing: 8) {
+                        Button("Copy cURL with Latest Fresh Token") {
+                            let cmd = AuthTokenWatchdog.replayedCURL(for: s, freshToken: fresh)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(cmd, forType: .string)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        }
+
         if appState.streamSafeMode {
             Label("Stream-Safe Mode is active — JWT payloads are hidden while screen sharing.", systemImage: "eye.slash.fill")
                 .font(.callout)
